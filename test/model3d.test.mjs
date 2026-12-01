@@ -622,3 +622,24 @@ part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([6
     undefined,
   );
 });
+
+test('parts that move as the model opens print apart from the body they move against', () => {
+  const r = render(`$thickness = 3;
+$print = "case";
+part("bottom", at = [0, 0, 0]) rect([60, 40]);
+part("wall", qty = 2, at = [[0, 3, 3], [0, 40, 3]], rotate = [90, 0, 0]) rect([60, 20]);
+hinge([0, 40, 23], [60, 40, 23], -100) {
+  part("lid", at = [0, 0, 23]) rect([60, 40]);
+  part("lid plate", at = [5, 5, 26]) rect([50, 30]);
+}`);
+  const bodies = meshBodies(r, { layout: 'print' });
+  assert.deepEqual(
+    [...new Set(bodies.map((b) => b.instance))].map((i) =>
+      bodies.filter((b) => b.instance === i).map((b) => b.name),
+    ),
+    [
+      ['bottom', 'wall', 'wall'],
+      ['lid', 'lid plate'],
+    ],
+  );
+});

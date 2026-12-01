@@ -446,7 +446,10 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     up[find(a)] = find(b);
   };
   // Parts with one print name join where they touch, so two boxes of one
-  // name are two objects, not one with a gap
+  // name are two objects, not one with a gap, and only when they move
+  // alike as the model opens: a hinged lid is an object of its own, not
+  // printed shut on its box
+  const howMoves = all.map((p) => JSON.stringify(p.moves ?? []));
   const boxes = all.map((p) => (p.outline.length ? worldBox(p) : undefined));
   const touch = (a: number, b: number) =>
     [0, 1, 2].every(
@@ -465,7 +468,7 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       join(i, host);
     if (p.print === undefined) return;
     const same = byName.get(p.print) ?? [];
-    for (const j of same) if (touch(i, j)) join(i, j);
+    for (const j of same) if (howMoves[i] === howMoves[j] && touch(i, j)) join(i, j);
     byName.set(p.print, [...same, i]);
   });
   const sets = new Map<number, number[]>();

@@ -67,7 +67,9 @@ The tray and its sides print as one piece with the lid beside it on the
 same plate. In the 3MF the group is one object named after it ("tray"),
 each part a piece of it in its colour, so the slicer joins them as it
 slices. Only parts that touch join: two boxes of one group name, apart in
-the assembly, are two objects.
+the assembly, are two objects. Parts that move as the model opens
+(`hinge()`, `slide()`) join only parts that move with them, so a hinged
+lid of two layers prints as one object beside its box, never shut on it.
 
 An object lies on its first part, on the face away from the rest of it,
 so the tray stands on its bottom however the assembly turns it.
@@ -81,7 +83,8 @@ on the lid.
 Everything glued on a part of the group comes with it, unless it has a
 print name of its own. `$print = "body"` puts every part made after it,
 or inside the block that sets it, in one group, though a glued part
-still goes with its host; `print = ""` takes a part back out. Keep
+still goes with its host; `print = ""` takes a part back out. Set `$print` under `/* [Hidden] */` and before the
+parts, or it shows as a setting and reaches only the parts after it. Keep
 parts that move or come out (a lid, a drawer, a perch, a cover over a
 ball) in groups of their own, or in none, so they print loose.
 

@@ -338,8 +338,8 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     and the parts list says what it is glued to. With as many copies as
     the part it is glued on, one goes on each.
   - `print = "name"`: a print group. Laid out to 3D print (`--print`,
-    `layout: "print"`), the parts with one print name that touch are one
-    object, as the assembly joins them: a box's bottom and walls print as
+    `layout: "print"`), the parts with one print name that touch, and move
+    alike as the model opens, are one object, as the assembly joins them: a box's bottom and walls print as
     one cup, and its lid, in no group, as an object of its own. An object
     lies on its first part, on the face away from the rest of it, so the
     cup stands on its bottom however the box is placed. A part glued on

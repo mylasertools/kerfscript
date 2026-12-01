@@ -6,7 +6,8 @@ New:
 
 - Print groups: `part(print = "name")` makes the parts with one print
   name one object in the print layout (`--print`, `layout: "print"`)
-  where they touch, so a model joined at its edges prints as one piece
+  where they touch and move alike as the model opens (a hinged lid prints
+  apart from its box), so a model joined at its edges prints as one piece
   instead of parts to glue. A box's bottom and walls print as one cup,
   standing on its bottom however the box is placed, and its lid prints
   beside it. An object lies on its first part, on the face away from the
