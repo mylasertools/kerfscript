@@ -426,7 +426,15 @@ export class Evaluator {
   // it, and whether it moves anything, for when in the opening it moves
   private blocks = new Map<
     Move,
-    { id: number; parent?: Move; inside: Move[]; used: boolean; stage?: number | string }
+    {
+      id: number;
+      parent?: Move;
+      inside: Move[];
+      used: boolean;
+      stage?: number | string;
+      // From spin(): turns along with a spin() round it
+      spin?: boolean;
+    }
   >();
   // The stages hinge() and slide() name, in order once the program has run
   readonly stageNames: string[] = [];
@@ -1470,11 +1478,24 @@ export class Evaluator {
     throw new Error(`${name}(): stage must be a number or a name, as "Unlock", got ${show(s)}`);
   }
 
-  private moving(name: string, move: Move, c: BuiltinCtx, stage?: number | string): Shape {
+  private moving(
+    name: string,
+    move: Move,
+    c: BuiltinCtx,
+    stage?: number | string,
+    spin = false,
+  ): Shape {
     const outer = this.moves;
     const things = this.hardware.length + this.lights.length;
     const parent = outer[outer.length - 1];
-    this.blocks.set(move, { id: this.blocks.size, parent, inside: [], used: false, stage });
+    this.blocks.set(move, {
+      id: this.blocks.size,
+      parent,
+      inside: [],
+      used: false,
+      stage,
+      ...(spin && { spin }),
+    });
     if (parent) this.blocks.get(parent)!.inside.push(move);
     this.moves = [...outer, move];
     let out: Shape;
@@ -1530,7 +1551,8 @@ export class Evaluator {
   // turn, the inner first: a block's level is 1 with no moving block of
   // its own timing inside, else one more than the highest inside it, and
   // the outermost, at level L, shares its time out, level k getting the
-  // k-th of L equal parts.
+  // k-th of L equal parts. A spin() inside a spin() with no stage of its
+  // own turns along with it, as a planet gear on its carrier.
   private timeMoves() {
     const used = [...this.blocks].filter(([, b]) => b.used);
     const numbers = [...new Set(used.map(([, b]) => b.stage).filter((s) => typeof s === 'number'))];
@@ -1544,13 +1566,17 @@ export class Evaluator {
       const b = this.blocks.get(m)!;
       return b.stage !== undefined || !b.parent;
     };
+    const together = (i: Move) => {
+      const b = this.blocks.get(i)!;
+      return !!b.spin && b.stage === undefined && !!b.parent && !!this.blocks.get(b.parent)!.spin;
+    };
     const level = new Map<Move, number>();
     const of = (m: Move): number => {
       const known = level.get(m);
       if (known !== undefined) return known;
       const inside = this.blocks
         .get(m)!
-        .inside.filter((i) => this.blocks.get(i)!.used && !leads(i));
+        .inside.filter((i) => this.blocks.get(i)!.used && !leads(i) && !together(i));
       const k = 1 + Math.max(0, ...inside.map(of));
       level.set(m, k);
       return k;
@@ -1560,7 +1586,10 @@ export class Evaluator {
       const k = of(m);
       const span: [number, number] = [at + ((k - 1) / L) * len, at + (k / L) * len];
       if (span[0] !== 0 || span[1] !== 1) m.span = span;
-      for (const i of b.inside) if (this.blocks.get(i)!.used && !leads(i)) time(i, at, len, L);
+      for (const i of b.inside)
+        if (!this.blocks.get(i)!.used || leads(i)) continue;
+        else if (together(i)) time(i, at, len, of(i));
+        else time(i, at, len, L);
     };
     for (const [m, b] of used)
       if (leads(m)) {
@@ -3182,6 +3211,26 @@ export class Evaluator {
           { turn: { from: framePoint(f, from), to: framePoint(f, to), angle } },
           c,
           stage,
+        );
+      },
+      // The parts and hardware inside turn about the line from `from` to
+      // `to`, `ratio` whole turns (less than 0 the other way) while the
+      // model opens: gears, wheels and cranks. A spin() inside another
+      // turns along with it
+      spin: (c) => {
+        const from = this.vec3(this.arg(c.args, 'from', 0), 'from');
+        const to = this.vec3(this.arg(c.args, 'to', 1), 'to');
+        const ratio = this.num(this.arg(c.args, 'ratio', 2, 1), 'spin', 'ratio');
+        if (from.every((v, i) => Math.abs(v - to[i]) < 1e-9))
+          throw new Error('spin(): from and to must be different points, the axle it turns on');
+        const stage = this.stageArg('spin', this.arg(c.args, 'stage', -1));
+        const f = this.frame;
+        return this.moving(
+          'spin',
+          { turn: { from: framePoint(f, from), to: framePoint(f, to), angle: 360 * ratio } },
+          c,
+          stage,
+          true,
         );
       },
       // The parts and hardware inside slide by `by` when the model is opened

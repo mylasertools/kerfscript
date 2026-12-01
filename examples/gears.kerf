@@ -24,11 +24,16 @@ use <kerf/gears>
 
 // Assembled: the two gears in mesh, the small one turned to fit between
 // the large one's teeth
+// Opened in a 3D view the large gear turns once, and the small gear the
+// other way, as many times faster as it has fewer teeth
 step("Put the large gear on its axle")
-  part("large gear", at = [0, 0, 0])
-    spur_gear(teeth_large, tooth, bore, pressure, spokes = teeth_large >= spokes_from ? 5 : 0);
+  spin([0, 0, 0], [0, 0, 1])
+    part("large gear", at = [0, 0, 0])
+      spur_gear(teeth_large, tooth, bore, pressure, spokes = teeth_large >= spokes_from ? 5 : 0);
 step("Put the small gear on its axle, in mesh")
-  part("small gear", at = [gear_distance(teeth_large, teeth_small, tooth), 0, 0], rotate = [0, 0, gear_phase(teeth_small)])
-    spur_gear(teeth_small, tooth, bore, pressure, spokes = teeth_small >= spokes_from ? 5 : 0);
+  let (x = gear_distance(teeth_large, teeth_small, tooth))
+    spin([x, 0, 0], [x, 0, 1], ratio = -teeth_large / teeth_small)
+      part("small gear", at = [x, 0, 0], rotate = [0, 0, gear_phase(teeth_small)])
+        spur_gear(teeth_small, tooth, bore, pressure, spokes = teeth_small >= spokes_from ? 5 : 0);
 for (x = [0, gear_distance(teeth_large, teeth_small, tooth)])
   hardware("dowel", [x, 0, -10], [x, 0, $thickness + 10], bore, label = "axle");

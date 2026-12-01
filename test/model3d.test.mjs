@@ -681,3 +681,25 @@ part("top", at = [0, 0, 40]) rect([100, 60]);`);
     [0, 3],
   );
 });
+
+test('spin() turns parts on an axle, a spin inside another along with it, and they print apart', () => {
+  const r = render(`$thickness = 3;
+$print = "orrery";
+part("frame", at = [0, 0, 0]) square([80, 80]);
+spin([40, 40, 0], [40, 40, 10]) {
+  part("carrier", at = [0, 0, 3]) translate([20, 35]) square([40, 10]);
+  spin([55, 40, 0], [55, 40, 10], ratio = -2) part("planet", at = [55, 40, 6]) circle(d = 10);
+}`);
+  const moves = Object.fromEntries(r.assembly.map((a) => [a.name, a.moves]));
+  assert.equal(moves.frame, undefined);
+  assert.deepEqual(moves.carrier, [{ turn: { from: [40, 40, 0], to: [40, 40, 10], angle: 360 } }]);
+  // The planet turns twice the other way while riding the carrier, both
+  // all through the opening
+  assert.deepEqual(moves.planet, [
+    { turn: { from: [55, 40, 0], to: [55, 40, 10], angle: -720 } },
+    { turn: { from: [40, 40, 0], to: [40, 40, 10], angle: 360 } },
+  ]);
+  const bodies = meshBodies(r, { layout: 'print' });
+  assert.equal(new Set(bodies.map((b) => b.instance)).size, 3);
+  assert.throws(() => render('spin([0, 0, 0], [0, 0, 0]) part("x") rect(5);'), /different points/);
+});

@@ -405,6 +405,15 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
   stage in turn, numbers first in number order, then names as they first
   run (one named inside another first); `render()` returns them as
   `stages`.
+- `spin(from, to, ratio = 1, stage) { ... }`: the parts and hardware
+  inside turn on the axle from `from` to `to` while the model opens,
+  `ratio` whole turns, right-handed about that direction, less than 0
+  the other way: a gear, a wheel, a crank. Give meshing gears ratios as
+  their teeth go, one the other way:
+  `spin(from, to, ratio = -teeth_large / teeth_small)`. A spin() inside
+  another turns along with it, as a planet gear on its carrier, rather
+  than after it; it takes `stage` as hinge() does. Laid out to 3D print,
+  a part that turns prints apart from the parts it turns against.
 - `hardware(kind, from, to, size = 6, up, sides = 24, shape = "rod", label)`
   lists hardware the assembly needs, from one point to another: a dowel, a
   screw, a magnet, paper. `size` is a diameter, or `[w, h]` for a flat

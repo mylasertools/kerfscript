@@ -68,8 +68,10 @@ same plate. In the 3MF the group is one object named after it ("tray"),
 each part a piece of it in its colour, so the slicer joins them as it
 slices. Only parts that touch join: two boxes of one group name, apart in
 the assembly, are two objects. Parts that move as the model opens
-(`hinge()`, `slide()`) join only parts that move with them, so a hinged
-lid of two layers prints as one object beside its box, never shut on it.
+(`hinge()`, `slide()`, `spin()`) join only parts that move with them,
+so a hinged lid of two layers prints as one object beside its box, never
+shut on it, and a gear on `spin()` prints apart from the frame it turns
+in.
 
 An object lies on its first part, on the face away from the rest of it,
 so the tray stands on its bottom however the assembly turns it. If it

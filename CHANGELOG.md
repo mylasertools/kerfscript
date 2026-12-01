@@ -22,6 +22,12 @@ New:
   wherever the line is, and is never listed as a setting.
 - Without `print_on`, an object that would hang over air lies the way of
   its biggest parts' faces that needs clearly the least support.
+- `spin(from, to, ratio = 1, stage)` turns the parts inside on an axle
+  as the model opens, `ratio` whole turns, less than 0 the other way, so
+  a gear train plays at its tooth ratios. A spin() inside another turns
+  along with it, as a planet gear on its carrier. Laid out to 3D print, a
+  turning part prints apart from what it turns in. The gears example
+  turns.
 - The libraries put what prints as one piece in print groups: `box()`
   its bottom and walls, `enclosure()` its body, `flex_box()` its strip
   and bottom and its lid, `drawers()` its carcass (lying on its back) and
