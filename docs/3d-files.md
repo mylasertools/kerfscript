@@ -86,11 +86,16 @@ insert prints on the lid.
 
 Everything glued on a part of the group comes with it, unless it has a
 print name of its own. `print = "each"` prints every copy of a part as
-an object of its own, as coasters stacked in the assembly to show them,
-and `print = ""` takes a part out of any group. `$print = "body"` at
-the top level of a program puts every part in it in one group, wherever
-the line is, and is never listed as a setting; inside a block it names
-the parts made in it. A glued part still goes with its host. Keep parts
+an object of its own, as coasters stacked in the assembly to show them.
+Copies of several parts with `print = "each"` join where the same copy
+of each touches: a chess set whose pieces are a base, a front plate and
+a side plate, each part with `qty = 32`, prints 32 pieces, each one
+object, none fused to the board or to the next piece. `print = ""`
+takes a part out of any group. `print("body") { ... }` puts the parts
+made inside it in that group, as `print("") { ... }` leaves them out,
+whatever their names. `$print = "body"` at the top level of a program
+puts every part in it in one group, wherever the line is, and is never
+listed as a setting; inside a block it names the parts made in it. A glued part still goes with its host. Keep parts
 that move or come out (a lid, a drawer, a perch, a cover over a ball) in
 groups of their own, or in none, so they print loose.
 

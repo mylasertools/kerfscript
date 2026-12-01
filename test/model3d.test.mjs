@@ -677,6 +677,44 @@ $print = "set";`;
   );
 });
 
+test('copies of parts with print = "each" join where the same copy touches; print() sets the group of a block', () => {
+  // Three pieces on a board, each a base with an upright plate across it,
+  // standing side by side so the bases touch; checkers on the board,
+  // left out of the program's group by print("")
+  const src = `$thickness = 3;
+part("board", at = [-10, -10, -3]) rect([100, 40]);
+part("base", print = "each", qty = 3, at = [for (i = [0:2]) [20 * i, 0, 0]]) rect([20, 20]);
+part("plate", print = "each", qty = 3, at = [for (i = [0:2]) [20 * i, 8.5, 3]], rotate = [90, 0, 0])
+  rect([20, 30]);
+print("") for (k = [0:1]) part(str("Checker ", k), at = [60 + 25 * k, 20, 0]) circle(d = 20);
+$print = "set";`;
+  const bodies = meshBodies(render(src), { layout: 'print' });
+  const objects = [...new Set(bodies.map((b) => b.instance))].map((i) =>
+    bodies
+      .filter((b) => b.instance === i)
+      .map((b) => `${b.name} ${b.copy}`)
+      .join(' + '),
+  );
+  assert.deepEqual(objects.sort(), [
+    'Checker 0 1',
+    'Checker 1 1',
+    'base 1 + plate 1',
+    'base 2 + plate 2',
+    'base 3 + plate 3',
+    'board 1',
+  ]);
+  // A piece stands on its base, the plate upright on it
+  const piece = bodies.filter(
+    (b) => b.instance === bodies.find((x) => x.name === 'plate').instance,
+  );
+  assert.deepEqual(
+    box(piece.find((b) => b.name === 'base')).map((v) => Math.round(v[2])),
+    [0, 3],
+  );
+  assert.equal(piece[0].object, 'base');
+  assert.throws(() => render('print(3) part("a") square(5);'), /print\(\) needs a name/);
+});
+
 test('without print_on, an object that would hang over air lies the way that needs least support', () => {
   // A table whose first part is a leg: on that leg the other leg would be
   // a roof, so it lies upside down on its top instead

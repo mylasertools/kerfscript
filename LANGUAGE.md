@@ -347,10 +347,13 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     face of one of its biggest parts that needs clearly less support. A
     part glued on another prints with it unless it has a print name of
     its own. `print = "each"` prints every copy of the part as an object
-    of its own, and `print = ""` leaves a part out of any group.
-    `$print = "name"` gives the name to every part made inside it; at the
-    top level of a program it names every part in it, wherever the line
-    is, and is never a setting. A glued part still goes with its host.
+    of its own, joined only with the same copy of other parts with
+    `print = "each"` that touch it: copy 3 of a chess piece's base with
+    copy 3 of each of its plates. `print = ""` leaves a part out of any
+    group. `print("name") { ... }` and `$print = "name"` give the name to
+    every part made inside them; at the top level of a program `$print`
+    names every part in it, wherever the line is, and is never a
+    setting. A glued part still goes with its host.
   - `print_on = true`: laid out to 3D print, the object this part is in
     lies on it, on its face away from the rest, as a shelf unit on its
     back panel or a stool upside down on its seat. `"back"` or

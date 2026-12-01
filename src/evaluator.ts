@@ -3380,6 +3380,15 @@ export class Evaluator {
         });
         return c.children();
       },
+      // print("name") { ... }: the print group of every part inside, as
+      // $print = "name" in the block; "" leaves them out of any
+      print: (c) => {
+        const n = this.arg(c.args, 'name', 0);
+        if (typeof n !== 'string')
+          throw new Error(`print() needs a name, as print("body"), got ${show(n)}`);
+        c.env.vars.set('$print', n);
+        return c.children();
+      },
       material: (c) => {
         const t = this.arg(c.args, 'thickness', 0);
         const k = this.arg(c.args, 'kerf', 1);

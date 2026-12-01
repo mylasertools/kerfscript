@@ -752,6 +752,14 @@ export const SIGNATURES: Signature[] = [
     doc: 'A light source in the 3D view and GLB files, with nothing to show for it',
   },
   {
+    name: 'print',
+    kind: 'module',
+    params: [p('name', 'The print group, as "body"; "each" a copy each, "" none')],
+    children: true,
+    section: 'Parts and sheets',
+    doc: 'Laid out to 3D print, the parts inside are in this print group, as $print = name in the block: the touching ones print as one object',
+  },
+  {
     name: 'material',
     kind: 'module',
     params: [

@@ -18,7 +18,11 @@ New:
   `print = ""` leaves one out. A group's 3MF object is named after it,
   and its bodies carry the name as `object`; an object in no group is
   named after its part.
-- `print = "each"` prints every copy of a part as an object of its own.
+- `print = "each"` prints every copy of a part as an object of its own,
+  joined only with the same copy of other parts with `print = "each"`
+  that touch it, so each piece of a chess set built from several parts
+  prints as one. `print("name") { ... }` sets the print group of the
+  parts inside.
   `$print` at the top level of a program names every part in it,
   wherever the line is, and is never listed as a setting.
 - Without `print_on`, an object that would hang over air lies on

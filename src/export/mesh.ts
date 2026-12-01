@@ -456,9 +456,20 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     [0, 1, 2].every(
       (k) => boxes[a]![0][k] <= boxes[b]![1][k] + 0.01 && boxes[b]![0][k] <= boxes[a]![1][k] + 0.01,
     );
-  // print = "each": every copy an object of its own, in no group
+  // print = "each": every copy an object of its own, in no group, joined
+  // only with the same copy of other parts with print = "each" that touch
+  // it: copy 3 of a chess piece's base with copy 3 of its plates
   const groupOf = (p: AssemblyPart) => (p.print === 'each' ? undefined : p.print);
   const byName = new Map<string, number[]>();
+  const byCopy = new Map<number, number[]>();
+  all.forEach((p, i) => {
+    if (p.outline.length && p.print === 'each') {
+      const same = byCopy.get(p.copy) ?? [];
+      for (const j of same)
+        if (all[j].name !== p.name && howMoves[i] === howMoves[j] && touch(i, j)) join(i, j);
+      byCopy.set(p.copy, [...same, i]);
+    }
+  });
   all.forEach((p, i) => {
     if (!p.outline.length) return;
     const host = p.glued;
@@ -541,7 +552,10 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
         !all[i].bends?.length && Math.abs(n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2]) > 1 - 1e-6
       );
     });
-    if (name !== undefined) {
+    // Copies of parts with print = "each" joined where they touch lie as
+    // a group does, named after their first part
+    const joined = members.filter((i) => all[i].print === 'each').length > 1;
+    if (name !== undefined || joined) {
       const inGroup = new Set(members);
       const base =
         members.find((i) => all[i].glued === undefined || !inGroup.has(all[i].glued!)) ??
