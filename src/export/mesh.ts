@@ -655,13 +655,13 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     return { bodies, box: [x0, y0, x1, y1] };
   };
   // Without print_on, an object that would hang over air lies on whichever
-  // face of its parts needs the least support, when that is clearly less.
+  // face of its parts needs the least support, when that is clearly less
+  // (5% and 5 mm²).
   // Each way down is tried once, the ways most of its parts face first.
   const objects = groups.map((group, g) => {
     const made = build(group, g);
     if (group.members.some((i) => all[i].printOn)) return made;
-    let best = { made, area: hangingArea(made.bodies) };
-    if (best.area < 20) return made;
+    if (hangingArea(made.bodies) < 20) return made;
     const down = (f: number[]) => [f[2], f[6], f[10]].map((v) => v.toFixed(3)).join(',');
     const tried = new Set([down(group.frame)]);
     const ways = new Map<string, { frame: number[]; area: number }>();
@@ -676,11 +676,24 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       }
     }
     const order = [...ways.values()].sort((a, b) => b.area - a.area).slice(0, 32);
+    // Weighed on a coarse grid first; the few best weighed again finely,
+    // as the support check does, so two close ways are told apart
+    const tries: { made: typeof made; area: number }[] = [];
     for (const { frame } of order) {
       const other = build({ ...group, frame }, g);
       const a = hangingArea(other.bodies);
-      if (a < best.area * 0.9 - 5) best = { made: other, area: a };
-      if (best.area < 20) break;
+      tries.push({ made: other, area: a });
+      if (a < 20) break;
+    }
+    if (!tries.length) return made;
+    const fine = (m: typeof made) => hangingArea(m.bodies, 120_000);
+    let best = { made, area: fine(made) };
+    const start = best.area;
+    tries.sort((x, y) => x.area - y.area);
+    const near = tries.filter((t) => t.area <= tries[0].area * 1.3 + 5).slice(0, 3);
+    for (const t of near) {
+      const a = fine(t.made);
+      if (a < start * 0.95 - 5 && a < best.area) best = { made: t.made, area: a };
     }
     return best.made;
   });

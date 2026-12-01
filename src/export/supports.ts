@@ -69,7 +69,9 @@ export function overhangs(bodies: Body[], options: OverhangOptions = {}): Overha
  * at most `columns` columns: for weighing one way of laying it against
  * another */
 export function hangingArea(group: Body[], columns = 40_000): number {
-  return objectOverhang(group, 1, columns)?.area ?? 0;
+  // Its parts only, as overhangs() weighs them
+  const parts = group.filter((b) => b.kind === 'part');
+  return objectOverhang(parts, 1, columns)?.area ?? 0;
 }
 
 function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Overhang | null {
