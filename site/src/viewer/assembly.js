@@ -41,7 +41,9 @@ import {
   HARDWARE_COLORS,
   HARDWARE_KINDS,
   lightPoints,
+  meshBodies,
   meshPieces,
+  overhangs,
   moveMatrix,
 } from './kerfscript.js';
 import { referenceKey, verificationFindings } from './verification.js';
@@ -270,6 +272,7 @@ export function createAssemblyView(el, options = {}) {
   <button type="button" data-kv="open" aria-pressed="false" hidden><span>Open</span></button>
   <button type="button" data-kv="stage" hidden><span>Next stage</span></button>
   <button type="button" data-kv="front" aria-pressed="false"><span>Front view</span></button>
+  <button type="button" data-kv="print" aria-pressed="false" hidden><span>Print layout</span></button>
   <button type="button" data-kv="dim" aria-pressed="false" hidden><span>Dim the room</span></button>
 </div><div class="kv-checks" aria-live="polite" hidden></div>`;
   const stage = el.querySelector('.kv-stage');
@@ -396,10 +399,69 @@ export function createAssemblyView(el, options = {}) {
     items = [];
   }
 
+  // The model laid out to 3D print, as the 3MF and STL downloads have it:
+  // each print group, or part with what is glued on it, one object
+  let printing = false;
+  let shown = null;
+  btn('print').hidden = !options.print;
+  function showPrint(result) {
+    steps = [];
+    stages = [];
+    let bodies = [];
+    try {
+      bodies = meshBodies(result, { layout: 'print', markHeight: 0.6 });
+    } catch {
+      bodies = [];
+    }
+    const objects = new Set();
+    for (const b of bodies) {
+      const geo = new BufferGeometry();
+      geo.setAttribute('position', new Float32BufferAttribute(b.positions, 3));
+      geo.setIndex(b.indices);
+      // Flat shading: each triangle its own normal
+      const flat = geo.toNonIndexed();
+      geo.dispose();
+      flat.computeVertexNormals();
+      const mesh = new Mesh(
+        flat,
+        new MeshStandardMaterial({ color: b.color, roughness: 0.8, metalness: b.metal ? 0.6 : 0 }),
+      );
+      mesh.matrixAutoUpdate = false;
+      model.add(mesh);
+      items.push({ object: mesh, step: 0, base: new Matrix4(), ref: {} });
+      objects.add(b.instance ?? b.name);
+    }
+    for (const k of ['open', 'stage', 'dim']) btn(k).hidden = true;
+    setOpen(0, false);
+    empty.hidden = items.length > 0;
+    empty.textContent = 'Nothing to print: the program makes no parts.';
+    model.updateMatrixWorld(true);
+    box = items.length ? new Box().setFromObjects(items.map((i) => i.object)) : null;
+    setStep(0, false);
+    // What hangs over air, and needs supports or a bridge
+    let hanging = [];
+    try {
+      hanging = overhangs(bodies);
+    } catch {
+      hanging = [];
+    }
+    const count = `${objects.size} object${objects.size === 1 ? '' : 's'}`;
+    label.textContent = !items.length
+      ? ''
+      : hanging.length
+        ? `Laid out to 3D print: ${count}. Needs supports: ${hanging
+            .map((o) => `"${o.object}" (${o.area} mm² over air)`)
+            .join(', ')}`
+        : `Laid out to 3D print: ${count}, none hanging over air`;
+    frame();
+  }
+
   function show(result) {
     checks.replaceChildren();
     checks.hidden = true;
     clear();
+    shown = result;
+    if (printing) return showPrint(result);
     const parts = (result.assembly ?? []).filter((p) => p.placed !== false);
     steps = result.steps ?? [];
     stages = result.stages ?? [];
@@ -663,6 +725,11 @@ export function createAssemblyView(el, options = {}) {
     btn('dim').setAttribute('aria-pressed', String(dim));
     for (const l of room) l.intensity = l.userData.base * (dim ? DIM : 1);
     draw();
+  });
+  btn('print').addEventListener('click', () => {
+    printing = !printing;
+    btn('print').setAttribute('aria-pressed', String(printing));
+    if (shown) show(shown);
   });
   btn('front').addEventListener('click', () => {
     front = !front;

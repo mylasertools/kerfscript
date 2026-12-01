@@ -27,6 +27,8 @@ cover_thickness = 2; // [1.5:0.5:3]
 $kerf = 0.15; // [0:0.01:0.3]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "tilt-maze";
 $material = "plywood";
 $fn = 32;
 channel = ball + 1.5;
@@ -91,7 +93,7 @@ step("Glue the maze layers onto the base, lining up the screw holes") {
   }
 }
 
-if (cover) step("Drop the ball in and screw the clear cover on") material(thickness = cover_thickness, name = "clear acrylic") part("Cover", at = [0, 0, (layers + 1) * ply]) difference() {
+if (cover) step("Drop the ball in and screw the clear cover on") material(thickness = cover_thickness, name = "clear acrylic") part("Cover", print = "cover", at = [0, 0, (layers + 1) * ply]) difference() {
   plate();
   screw_holes();
 }

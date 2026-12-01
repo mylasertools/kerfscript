@@ -626,6 +626,14 @@ export const SIGNATURES: Signature[] = [
         'Pressed into the glue part, as an inlay: they overlap on purpose, so they are not checked against each other',
         'false',
       ),
+      named(
+        'print',
+        'A print group: in the print layout (3MF, STL) the touching parts with one print name are one object, as the assembly places them; "each" prints every copy apart, "" none; $print sets it for every part inside',
+      ),
+      named(
+        'print_on',
+        'Laid out to 3D print, the object this part is in lies on it: true on its face away from the rest of the object, or on its "back" or "front" face',
+      ),
     ],
     children: true,
     section: 'Parts and sheets',
@@ -665,6 +673,23 @@ export const SIGNATURES: Signature[] = [
     children: true,
     section: 'Parts and sheets',
     doc: 'The parts and hardware inside slide when the model is opened in a 3D view: a drawer, a sliding lid, a lid lifted off',
+  },
+  {
+    name: 'spin',
+    kind: 'module',
+    params: [
+      p('from', 'One end of the axle it turns on, [x, y, z]'),
+      p('to', 'The other end of the axle, [x, y, z]'),
+      p(
+        'ratio',
+        'Whole turns as the model opens, right-handed about from to to; less than 0 the other way, as a gear meshing with another',
+        '1',
+      ),
+      named('stage', 'When it turns as the model opens: a stage number, or a name as "Crank"'),
+    ],
+    children: true,
+    section: 'Parts and sheets',
+    doc: 'The parts and hardware inside turn on an axle when the model is opened in a 3D view: a gear, a wheel, a crank. A spin() inside another turns along with it, as a planet gear on its carrier. Laid out to 3D print, they print apart from what they turn in',
   },
   {
     name: 'call',
@@ -725,6 +750,14 @@ export const SIGNATURES: Signature[] = [
     children: true,
     section: 'Parts and sheets',
     doc: 'A light source in the 3D view and GLB files, with nothing to show for it',
+  },
+  {
+    name: 'print',
+    kind: 'module',
+    params: [p('name', 'The print group, as "body"; "each" a copy each, "" none')],
+    children: true,
+    section: 'Parts and sheets',
+    doc: 'Laid out to 3D print, the parts inside are in this print group, as $print = name in the block: the touching ones print as one object',
   },
   {
     name: 'material',

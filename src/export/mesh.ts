@@ -11,6 +11,7 @@ import {
   foldPanels,
   meshPieces,
   multiply,
+  worldBox,
   type AssemblyPart,
   type Vec3,
 } from '../assembly.js';
@@ -20,6 +21,7 @@ import { area, difference, intersection, strokeLines, union, type Poly } from '.
 import { HARDWARE_COLORS, HARDWARE_KINDS } from '../hardware.js';
 import { rodFrame } from '../bores.js';
 import { triangulate } from './triangulate.js';
+import { hangingArea } from './supports.js';
 
 export interface Body {
   /** "Lid", "Lid engrave", "dowel" */
@@ -30,6 +32,9 @@ export interface Body {
   part?: string;
   copy?: number;
   instance?: number;
+  /** In the print layout, the print group (print = "body") it is part
+   * of: the name of the object it prints in */
+  object?: string;
   /** The material, as $material or a hardware kind, or the mark's layer */
   material: string;
   /** #rrggbb */
@@ -418,8 +423,11 @@ function inverse(m: number[]): number[] {
 
 // The print layout: each part with everything glued on it, as the assembly
 // has them, as one object resting on its lowest face, the objects packed
-// side by side. A face glued to another or lying on the bed loses its
-// marks where it is covered.
+// side by side. Touching parts with one print name (print = "body") are one
+// object too, with everything glued on them, lying on the back face of the
+// group's first part: a box's bottom and walls print as one cup, its lid
+// apart. A face glued to another or lying on the bed loses its marks where
+// it is covered.
 function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<string>): Body[] {
   const all = source.assembly;
   const rootOf = (i: number) => {
@@ -431,48 +439,165 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     }
     return j;
   };
-  const byRoot = new Map<number, number[]>();
+  // Parts with one print name are one object, and a part glued on
+  // another goes with it, unless it has a print name of its own
+  const up = all.map((_, i) => i);
+  const find = (i: number): number => (up[i] === i ? i : (up[i] = find(up[i])));
+  const join = (a: number, b: number) => {
+    up[find(a)] = find(b);
+  };
+  // Parts with one print name join where they touch, so two boxes of one
+  // name are two objects, not one with a gap, and only when they move
+  // alike as the model opens: a hinged lid is an object of its own, not
+  // printed shut on its box
+  const howMoves = all.map((p) => JSON.stringify(p.moves ?? []));
+  const boxes = all.map((p) => (p.outline.length ? worldBox(p) : undefined));
+  const touch = (a: number, b: number) =>
+    [0, 1, 2].every(
+      (k) => boxes[a]![0][k] <= boxes[b]![1][k] + 0.01 && boxes[b]![0][k] <= boxes[a]![1][k] + 0.01,
+    );
+  // print = "each": every copy an object of its own, in no group, joined
+  // only with the same copy of other parts with print = "each" that touch
+  // it: copy 3 of a chess piece's base with copy 3 of its plates
+  const groupOf = (p: AssemblyPart) => (p.print === 'each' ? undefined : p.print);
+  const byName = new Map<string, number[]>();
+  const byCopy = new Map<number, number[]>();
+  all.forEach((p, i) => {
+    if (p.outline.length && p.print === 'each') {
+      const same = byCopy.get(p.copy) ?? [];
+      for (const j of same)
+        if (all[j].name !== p.name && howMoves[i] === howMoves[j] && touch(i, j)) join(i, j);
+      byCopy.set(p.copy, [...same, i]);
+    }
+  });
   all.forEach((p, i) => {
     if (!p.outline.length) return;
-    const r = rootOf(i);
-    byRoot.set(r, [...(byRoot.get(r) ?? []), i]);
+    const host = p.glued;
+    const name = groupOf(p);
+    if (
+      host !== undefined &&
+      host !== i &&
+      all[host] &&
+      (name === undefined || name === groupOf(all[host]))
+    )
+      join(i, host);
+    if (name === undefined) return;
+    const same = byName.get(name) ?? [];
+    for (const j of same) if (howMoves[i] === howMoves[j] && touch(i, j)) join(i, j);
+    byName.set(name, [...same, i]);
   });
-  // A stack with a bent part is not one flat object: its parts lie apart
-  const groups: { root: number; members: number[] }[] = [];
-  for (const [root, members] of byRoot)
+  const sets = new Map<number, number[]>();
+  all.forEach((p, i) => {
+    if (!p.outline.length) return;
+    const s = find(i);
+    sets.set(s, [...(sets.get(s) ?? []), i]);
+  });
+  const groups: { members: number[]; frame: number[]; bent: boolean; name?: string }[] = [];
+  // Upside down, about the part's x
+  const FLIP = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1];
+  // The frame an object lies in: on the face print_on names, or on the
+  // part print_on = true picks or `base`, on its face away from the rest;
+  // a stack of parallel parts on its bigger end
+  const lieOn = (members: number[], base: number, flat: boolean) => {
+    const chosen = members.find((i) => all[i].printOn);
+    const how = chosen === undefined ? undefined : all[chosen].printOn;
+    if (how === 'front') return multiply(all[chosen!].matrix, FLIP);
+    if (how === 'back') return all[chosen!].matrix;
+    if (how === 'auto') base = chosen!;
+    const frame = all[base].matrix;
+    if (members.length < 2) return frame;
+    const back = inverse(frame);
+    // Parts at angles: the base lies on the face away from the rest, so
+    // the rest stands up from it, whichever way the base's front faces
+    if (!flat || how === 'auto') {
+      let [lo, hi] = [Infinity, -Infinity];
+      for (const i of members) {
+        if (i === base) continue;
+        const m = multiply(back, all[i].matrix);
+        for (const r of all[i].outline)
+          for (const [x, y] of r)
+            for (const z of [0, all[i].thickness]) {
+              const w = apply(m, [x, y, z])[2];
+              [lo, hi] = [Math.min(lo, w), Math.max(hi, w)];
+            }
+      }
+      return (lo + hi) / 2 < all[base].thickness / 2 ? multiply(frame, FLIP) : frame;
+    }
+    const layers = members.map((i) => {
+      const m = multiply(back, all[i].matrix);
+      const z = [m[11], m[11] + m[10] * all[i].thickness];
+      const a = Math.abs(all[i].outline.reduce((s, r) => s + area(r), 0));
+      return { lo: Math.min(...z), hi: Math.max(...z), a };
+    });
+    const lo = Math.min(...layers.map((l) => l.lo));
+    const hi = Math.max(...layers.map((l) => l.hi));
+    const sum = (end: (l: (typeof layers)[number]) => boolean) =>
+      layers.filter(end).reduce((s, l) => s + l.a, 0);
+    const under = sum((l) => Math.abs(l.lo - lo) < 1e-3);
+    const over = sum((l) => Math.abs(l.hi - hi) < 1e-3);
+    return over > under + 1e-6 ? multiply(frame, FLIP) : frame;
+  };
+  for (const members of sets.values()) {
+    const named = members.find((i) => groupOf(all[i]) !== undefined);
+    const name = named === undefined ? undefined : groupOf(all[named]);
+    // A print group lies on the back face of its first part not glued on
+    // another of it, as a box on its bottom however it is placed, unless
+    // a part's print_on says otherwise; bent parts in it are bent, unless
+    // its parts all lie parallel
+    const normal = (i: number) => [all[i].matrix[2], all[i].matrix[6], all[i].matrix[10]];
+    const n0 = normal(members[0]);
+    const flat = members.every((i) => {
+      const n = normal(i);
+      return (
+        !all[i].bends?.length && Math.abs(n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2]) > 1 - 1e-6
+      );
+    });
+    // Copies of parts with print = "each" joined where they touch lie as
+    // a group does, named after their first part
+    const joined = members.filter((i) => all[i].print === 'each').length > 1;
+    if (name !== undefined || joined) {
+      const inGroup = new Set(members);
+      const base =
+        members.find((i) => all[i].glued === undefined || !inGroup.has(all[i].glued!)) ??
+        members[0];
+      groups.push({ members, frame: lieOn(members, base, flat), bent: !flat, name });
+      continue;
+    }
+    // A stack with a bent part is not one flat object: its parts lie apart
     if (members.length > 1 && members.some((i) => all[i].bends?.length))
-      for (const i of members) groups.push({ root: i, members: [i] });
-    else groups.push({ root, members });
+      for (const i of members) groups.push({ members: [i], frame: all[i].matrix, bent: false });
+    else groups.push({ members, frame: lieOn(members, rootOf(members[0]), true), bent: false });
+  }
   const EPS = 1e-3;
-  const placed = groups.map(({ root, members }) => {
-    const back = inverse(all[root].matrix);
-    const local = new Map(members.map((i) => [i, multiply(back, all[i].matrix)] as const));
-    let [x0, y0, z0, x1, y1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity];
-    for (const i of members)
-      for (const r of all[i].outline)
-        for (const [x, y] of r)
-          for (const z of [0, all[i].thickness]) {
-            const [px, py, pz] = apply(local.get(i)!, [x, y, z]);
-            [x0, y0, z0] = [Math.min(x0, px), Math.min(y0, py), Math.min(z0, pz)];
-            [x1, y1] = [Math.max(x1, px), Math.max(y1, py)];
-          }
-    return { members, local, box: [x0, y0, x1, y1], z0 };
-  });
-  const moves = packed(
-    placed.map((g) => g.box),
-    o.gap,
-  );
   // A face of a part lying flat in the object: its height and which way it
   // faces, or nothing for a part at an angle
   const face = (m: number[], t: number, side: 'front' | 'back') => {
     if (Math.abs(Math.abs(m[10]) - 1) > EPS) return undefined;
     const z = side === 'front' ? t : 0;
-    const up = m[10] > 0 === (side === 'front');
-    return { height: m[11] + m[10] * z, up };
+    const faceUp = m[10] > 0 === (side === 'front');
+    return { height: m[11] + m[10] * z, up: faceUp };
   };
-  const out: Body[] = [];
-  placed.forEach(({ members, local, z0 }, g) => {
-    const shift = multiply(moves[g], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -z0, 0, 0, 0, 1]);
+  // An object made lying in `frame`, on the bed
+  const build = (
+    { members, frame, bent, name }: (typeof groups)[number],
+    g: number,
+  ): { bodies: Body[]; box: number[] } => {
+    const back = inverse(frame);
+    const local = new Map(members.map((i) => [i, multiply(back, all[i].matrix)] as const));
+    // The bed, under the lowest corner of the parts, bent as they are made
+    let z0 = Infinity;
+    for (const i of members) {
+      const bends = bent ? all[i].bends : undefined;
+      for (const r of all[i].outline)
+        for (const [x, y] of r)
+          for (const z of [0, all[i].thickness]) {
+            const q: Vec3 = bends?.length
+              ? bendPoint(bends, all[i].thickness, [x, y, z])
+              : [x, y, z];
+            z0 = Math.min(z0, apply(local.get(i)!, q)[2]);
+          }
+    }
+    const bodies: Body[] = [];
     for (const i of members) {
       const p = all[i];
       const m = local.get(i)!;
@@ -508,10 +633,83 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
         }
         return hidden;
       };
-      out.push(...partBodies(p, multiply(shift, m), o, false, cuts, g, cover));
+      bodies.push(...partBodies(p, m, o, bent, cuts, g, cover));
     }
+    // Named after its print group, or its first part
+    const first = bodies[0];
+    const title =
+      name ??
+      (first && (first.copy && first.copy > 1 ? `${first.name} (${first.copy})` : first.name));
+    for (const b of bodies) b.object = title;
+    // What the object takes up, from its solids as made, bent parts and all
+    let [x0, y0, zMin, x1, y1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity];
+    for (const b of bodies)
+      for (let k = 0; k < b.positions.length; k += 3) {
+        x0 = Math.min(x0, b.positions[k]);
+        y0 = Math.min(y0, b.positions[k + 1]);
+        zMin = Math.min(zMin, b.positions[k + 2]);
+        x1 = Math.max(x1, b.positions[k]);
+        y1 = Math.max(y1, b.positions[k + 1]);
+      }
+    for (const b of bodies) for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
+    return { bodies, box: [x0, y0, x1, y1] };
+  };
+  // Without print_on, an object that would hang over air lies on whichever
+  // face of its parts needs the least support, when that is clearly less
+  // (5% and 5 mm²).
+  // Each way down is tried once, the ways most of its parts face first.
+  const objects = groups.map((group, g) => {
+    const made = build(group, g);
+    if (group.members.some((i) => all[i].printOn)) return made;
+    if (hangingArea(made.bodies) < 20) return made;
+    const down = (f: number[]) => [f[2], f[6], f[10]].map((v) => v.toFixed(3)).join(',');
+    const tried = new Set([down(group.frame)]);
+    const ways = new Map<string, { frame: number[]; area: number }>();
+    for (const i of group.members) {
+      const a = Math.abs(all[i].outline.reduce((s, r) => s + area(r), 0));
+      for (const frame of [all[i].matrix, multiply(all[i].matrix, FLIP)]) {
+        const k = down(frame);
+        if (tried.has(k)) continue;
+        const w = ways.get(k);
+        if (w) w.area += a;
+        else ways.set(k, { frame, area: a });
+      }
+    }
+    const order = [...ways.values()].sort((a, b) => b.area - a.area).slice(0, 32);
+    // Weighed on a coarse grid first; the few best weighed again finely,
+    // as the support check does, so two close ways are told apart
+    const tries: { made: typeof made; area: number }[] = [];
+    for (const { frame } of order) {
+      const other = build({ ...group, frame }, g);
+      const a = hangingArea(other.bodies);
+      tries.push({ made: other, area: a });
+      if (a < 20) break;
+    }
+    if (!tries.length) return made;
+    const fine = (m: typeof made) => hangingArea(m.bodies, 120_000);
+    let best = { made, area: fine(made) };
+    const start = best.area;
+    tries.sort((x, y) => x.area - y.area);
+    const near = tries.filter((t) => t.area <= tries[0].area * 1.3 + 5).slice(0, 3);
+    for (const t of near) {
+      const a = fine(t.made);
+      if (a < start * 0.95 - 5 && a < best.area) best = { made: t.made, area: a };
+    }
+    return best.made;
   });
-  return out;
+  const moves = packed(
+    objects.map((g) => g.box),
+    o.gap,
+  );
+  return objects.flatMap(({ bodies }, g) => {
+    const [dx, dy] = [moves[g][3], moves[g][7]];
+    for (const b of bodies)
+      for (let k = 0; k < b.positions.length; k += 3) {
+        b.positions[k] += dx;
+        b.positions[k + 1] += dy;
+      }
+    return bodies;
+  });
 }
 
 /** The model as solid bodies, for the 3D file writers */
@@ -536,9 +734,22 @@ export function meshBodies(source: MeshSource, options: MeshOptions = {}): Body[
     (p) => p.outline.length,
   );
   const matrices = flat ? flatMatrices(parts, o.gap) : parts.map((p) => p.matrix);
-  const out = parts.flatMap((p, i) =>
-    partBodies(p, matrices[i], { ...o, layout: flat ? 'flat' : 'assembled' }, !flat, cuts, i),
-  );
+  const out = parts.flatMap((p, i) => {
+    const bodies = partBodies(
+      p,
+      matrices[i],
+      { ...o, layout: flat ? 'flat' : 'assembled' },
+      !flat,
+      cuts,
+      i,
+    );
+    // Laid out to print, each part is an object of its own, named after it
+    if (o.layout === 'print') {
+      const title = p.copy && p.copy > 1 ? `${p.name} (${p.copy})` : p.name;
+      for (const b of bodies) b.object = title;
+    }
+    return bodies;
+  });
   if (!flat && o.hardware) {
     for (const h of source.hardware ?? []) {
       const b = hardwareBody(h);

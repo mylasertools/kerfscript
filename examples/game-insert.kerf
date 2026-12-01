@@ -26,6 +26,8 @@ $thickness = 3; // [2:0.5:6]
 $kerf = 0.15; // [0:0.01:0.3]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "game-insert";
 $material = "plywood";
 t = $thickness;
 gap = 1.2;
@@ -41,14 +43,14 @@ assert(cw - 2 * t >= card_width + 2 * card_ease, "Card trays are too narrow: red
 assert(tw - 2 * t >= 25 && td - 2 * t >= 25, "Token bins need at least 25 mm of clear space");
 assert(t + max(ch, token_height) < box_height - 1, "Trays exceed the box height");
 module bin(name, width, depth, height, at) {
-  part(str(name, " floor"), at = at) finger_rect([width, depth], "out");
-  part(str(name, " front"), at = at + [0, t, 0], rotate = [90, 0, 0]) difference() {
+  part(str(name, " floor"), print = name, at = at) finger_rect([width, depth], "out");
+  part(str(name, " front"), print = name, at = at + [0, t, 0], rotate = [90, 0, 0]) difference() {
     finger_rect([width, height], ["in", "out", "flat", "out"]);
     translate([width / 2, height]) ellipse([min(width * 0.24, 22), min(height * 0.3, 10)]);
   }
-  part(str(name, " back"), at = at + [0, depth, 0], rotate = [90, 0, 0])
+  part(str(name, " back"), print = name, at = at + [0, depth, 0], rotate = [90, 0, 0])
     finger_rect([width, height], ["in", "out", "flat", "out"]);
-  part(str(name, " side"), qty = 2, at = [at, at + [width - t, 0, 0]], rotate = [90, 0, 90])
+  part(str(name, " side"), print = name, qty = 2, at = [at, at + [width - t, 0, 0]], rotate = [90, 0, 90])
     finger_rect([depth, height], ["in", "in", "flat", "in"]);
 }
 part("Carrier floor", at = [0, 0, 0]) {

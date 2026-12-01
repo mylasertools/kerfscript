@@ -22,6 +22,8 @@ $kerf = 0.15; // [0:0.01:0.3]
 clearance = 0.15; // [0:0.05:0.4]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "drawer-stack";
 $material = "plywood";
 t = $thickness;
 step = drawer_height + 2 * slide_ease + t;
@@ -35,7 +37,7 @@ assert(drawer_height > 3 * t + 8, "Drawer is too shallow for this sheet thicknes
 step("Glue up the carcass, with the runner shelves in the side slots") {
   part("Carcass floor", at = [0, 0, 0]) finger_rect([width, depth], ["flat", "out", "out", "out"]);
   part("Carcass top", at = [0, 0, height - t]) finger_rect([width, depth], ["flat", "out", "out", "out"]);
-  part("Carcass back", at = [0, depth, 0], rotate = [90, 0, 0]) finger_rect([width, height], ["in", "out", "in", "out"]);
+  part("Carcass back", print_on = true, at = [0, depth, 0], rotate = [90, 0, 0]) finger_rect([width, height], ["in", "out", "in", "out"]);
   part("Carcass side", qty = 2, at = [[0, 0, 0], [width - t, 0, 0]], rotate = [90, 0, 90]) difference() {
     finger_rect([depth, height], ["in", "in", "in", "flat"]);
     if (drawers > 1) for (i = [1:drawers - 1]) translate([0, i * step + t / 2]) slots(reach, clearance = clearance);
@@ -50,12 +52,12 @@ step("Glue up each drawer and slide it in")
     z = t + slide_ease + i * step;
     // Opened in the 3D view, a drawer comes out as far as it may
     slide(by = [0, -(0.6 - extension) * dd, 0]) {
-      part(str("Drawer ", i + 1, " floor"), at = [x, y, z]) finger_rect([dw, dd], "out");
-      part(str("Drawer ", i + 1, " front"), at = [x, y + t, z], rotate = [90, 0, 0]) difference() {
+      part(str("Drawer ", i + 1, " floor"), print = str("drawer ", i + 1), at = [x, y, z]) finger_rect([dw, dd], "out");
+      part(str("Drawer ", i + 1, " front"), print = str("drawer ", i + 1), at = [x, y + t, z], rotate = [90, 0, 0]) difference() {
         finger_rect([dw, drawer_height], ["in", "out", "flat", "out"]);
         translate([dw / 2, drawer_height]) circle(d = min(24, drawer_height - 2 * t - 4));
       }
-      part(str("Drawer ", i + 1, " back"), at = [x, y + dd, z], rotate = [90, 0, 0]) finger_rect([dw, drawer_height], ["in", "out", "flat", "out"]);
-      part(str("Drawer ", i + 1, " side"), qty = 2, at = [[x, y, z], [x + dw - t, y, z]], rotate = [90, 0, 90]) finger_rect([dd, drawer_height], ["in", "in", "flat", "in"]);
+      part(str("Drawer ", i + 1, " back"), print = str("drawer ", i + 1), at = [x, y + dd, z], rotate = [90, 0, 0]) finger_rect([dw, drawer_height], ["in", "out", "flat", "out"]);
+      part(str("Drawer ", i + 1, " side"), print = str("drawer ", i + 1), qty = 2, at = [[x, y, z], [x + dw - t, y, z]], rotate = [90, 0, 90]) finger_rect([dd, drawer_height], ["in", "in", "flat", "in"]);
     }
   }

@@ -2,6 +2,8 @@
 
 import { effectsText, settingEffects } from './effects.js';
 import { toModel, type ModelFormat } from './export/model.js';
+import { meshBodies } from './export/mesh.js';
+import { overhangs } from './export/supports.js';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,9 +91,11 @@ Options:
   -o out.glb              the model in 3D, as the assembly places it: .glb for
                           viewers and Blender, .3mf for printing in colour, .stl
   --flat                  with a 3D file: the parts side by side, front up
-  --print                 with a 3D file: laid out to print, each part with
-                          what is glued on it as one object of coloured
-                          layers, the marks 0.6 mm high as a raised colour
+  --print                 with a 3D file: laid out to print, each print group
+                          or part with what is glued on it as one object of
+                          coloured layers, the marks 0.6 mm high as a raised
+                          colour; warns where an object hangs over air.
+                          With check: lists those objects
   --mark-height <mm>      with a 3D file: how far engraving and scoring stand
                           off the face (0.1; 0 leaves them out)
   -D name=value           set a parameter (value is KerfScript: 40, "Oak", true, [1,2])
@@ -314,6 +318,10 @@ function main(argv: string[]) {
   for (const w of result.warnings) process.stderr.write(`WARNING: ${w}\n`);
   if (cmd === 'check') {
     if (stats) printStats(result);
+    if (print)
+      for (const w of supportNotes(result, markHeight))
+        process.stdout.write(`${w}
+`);
     for (const p of result.parts)
       process.stdout.write(
         `${p.label !== undefined ? `${p.label}. ` : ''}${p.name}${p.mirrored ? ' (mirrored)' : ''}${p.copies && !p.mirrored ? ` (cop${p.copies.length > 1 ? 'ies' : 'y'} ${p.copies.join(', ')})` : ''}${p.qty > 1 ? ` x${p.qty}` : ''}: ${p.width} x ${p.height} mm, ${p.thickness} mm ${p.material}${p.paint ? `, painted ${p.paint}` : ''}, cut ${p.cutLength} mm${p.stack ? `, glued in stacks of ${p.stack}` : ''}${p.joins?.length ? `, joins ${p.joins.join(', ')}` : ''}\n`,
@@ -377,6 +385,10 @@ function main(argv: string[]) {
       }),
     );
     process.stderr.write(`Wrote ${target}
+`);
+    if (print)
+      for (const w of supportNotes(result, markHeight))
+        process.stderr.write(`WARNING: ${w}
 `);
     return;
   }
@@ -814,4 +826,12 @@ function printStats(result: ReturnType<typeof render>) {
         .map(([k, n]) => `${k} ${n}`)
         .join(', ')})\n`,
     );
+}
+
+// Laid out to 3D print, the objects that hang over air
+function supportNotes(result: Parameters<typeof meshBodies>[0], markHeight?: number): string[] {
+  return overhangs(meshBodies(result, { layout: 'print', markHeight })).map(
+    (o) =>
+      `To 3D print, "${o.object}" hangs over air: ${o.area} mm² of ${o.parts.join(', ')}, the lowest ${o.height} mm above the bed. It needs supports, or a bridge if it spans a gap.`,
+  );
 }

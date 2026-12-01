@@ -42,7 +42,7 @@ export { HARDWARE_KINDS, HARDWARE_COLORS, type HardwareKind } from './hardware.j
 export { LIGHT_COLORS, lightPoints, type Light } from './lights.js';
 export { PAINT_COLORS } from './colors.js';
 
-export const VERSION = '0.12.3';
+export const VERSION = '0.13.0';
 export const LANGUAGE_VERSION = '0.3';
 export { diffRenders, type DiffEntry } from './diff.js';
 export { instructionsHtml } from './instructions.js';
@@ -59,6 +59,7 @@ export type * from './verify/types.js';
 export { triage, triageText, type TriageGroup } from './verify/summary.js';
 export type { RenderAnalysis } from './analysis.js';
 export { meshBodies, materialColor, type Body, type MeshOptions } from './export/mesh.js';
+export { overhangs, type Overhang, type OverhangOptions } from './export/supports.js';
 export { toModel, toGlb, to3mf, toStl, type ModelFormat } from './export/model.js';
 export { triangulate } from './export/triangulate.js';
 export { settingEffects, effectsText, type SettingEffect } from './effects.js';

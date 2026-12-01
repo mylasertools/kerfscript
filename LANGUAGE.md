@@ -337,6 +337,28 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     top (or bottom) face; its `at` and `rotate` are measured on the face,
     and the parts list says what it is glued to. With as many copies as
     the part it is glued on, one goes on each.
+  - `print = "name"`: a print group. Laid out to 3D print (`--print`,
+    `layout: "print"`), the parts with one print name that touch, and
+    move alike as the model opens, are one object, as the assembly joins
+    them: a box's bottom and walls print as one cup, and its lid, in no
+    group, as an object of its own. An object lies on its first part, on
+    the face away from the rest of it, so the cup stands on its bottom
+    however the box is placed; if that would hang over air, it lies on a
+    face of one of its biggest parts that needs clearly less support. A
+    part glued on another prints with it unless it has a print name of
+    its own. `print = "each"` prints every copy of the part as an object
+    of its own, joined only with the same copy of other parts with
+    `print = "each"` that touch it: copy 3 of a chess piece's base with
+    copy 3 of each of its plates. `print = ""` leaves a part out of any
+    group. `print("name") { ... }` and `$print = "name"` give the name to
+    every part made inside them; at the top level of a program `$print`
+    names every part in it, wherever the line is, and is never a
+    setting. A glued part still goes with its host.
+  - `print_on = true`: laid out to 3D print, the object this part is in
+    lies on it, on its face away from the rest, as a shelf unit on its
+    back panel or a stool upside down on its seat. `"back"` or
+    `"front"` names the face. A stack of parallel layers lies on its
+    bigger end.
   - `slots = ["name", ...]`: where the named parts' material passes through
     this part in the assembly, slots are cut through it the shape of their
     cross-section, at any angle, `clearance = 0.1` wider. Draw tabs on one
@@ -386,6 +408,15 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
   stage in turn, numbers first in number order, then names as they first
   run (one named inside another first); `render()` returns them as
   `stages`.
+- `spin(from, to, ratio = 1, stage) { ... }`: the parts and hardware
+  inside turn on the axle from `from` to `to` while the model opens,
+  `ratio` whole turns, right-handed about that direction, less than 0
+  the other way: a gear, a wheel, a crank. Give meshing gears ratios as
+  their teeth go, one the other way:
+  `spin(from, to, ratio = -teeth_large / teeth_small)`. A spin() inside
+  another turns along with it, as a planet gear on its carrier, rather
+  than after it; it takes `stage` as hinge() does. Laid out to 3D print,
+  a part that turns prints apart from the parts it turns against.
 - `hardware(kind, from, to, size = 6, up, sides = 24, shape = "rod", label)`
   lists hardware the assembly needs, from one point to another: a dowel, a
   screw, a magnet, paper. `size` is a diameter, or `[w, h]` for a flat

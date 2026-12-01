@@ -15,6 +15,8 @@ $kerf = 0.15; // [0:0.01:0.3]
 clearance = 0.15; // [0:0.05:0.4]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "plant-plinth";
 $material = "plywood";
 t = $thickness;
 diameter = pot_diameter + 2 * rim;
@@ -32,4 +34,4 @@ step("Cross the two frames at their half-depth slots") {
   part("Frame B", at = [-t / 2, -span / 2, 0], rotate = [90, 0, 90]) frame(false);
 }
 step("Glue the top on")
-  part("Top", at = [0, 0, height]) circle(d = diameter);
+  part("Top", print_on = true, at = [0, 0, height]) circle(d = diameter);

@@ -19,6 +19,8 @@ $kerf = 0.15; // [0:0.01:0.3]
 clearance = 0.15; // [0:0.05:0.4]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "cable-harbour";
 $material = "plywood";
 t = $thickness;
 w = bays * bay_width + (bays + 1) * t;

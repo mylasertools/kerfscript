@@ -3,7 +3,7 @@
 // The playground: a code editor, settings made from the customizer comments,
 // and the cut file, all rendered in the browser.
 
-import { parameters } from './kerfscript.js';
+import { parameters, toModel } from './kerfscript.js';
 import { displaySvg } from './display.js';
 import { highlight } from './highlight.js';
 import { buildControls, setInSource } from './controls.js';
@@ -27,6 +27,8 @@ const picker = $('[data-examples]');
 const svgButton = $('[data-download="svg"]');
 const dxfButton = $('[data-download="dxf"]');
 const zipButton = $('[data-download="zip"]');
+// To 3D print: each print group, or part with what is glued on it, one object
+const printButtons = [...root.querySelectorAll('[data-download="3mf"], [data-download="stl"]')];
 const sheetPick = $('[data-sheet]');
 const sheetsBox = $('[data-sheets]');
 const importButton = $('[data-import]');
@@ -38,7 +40,7 @@ let assemblyView = null;
 async function showAssembly() {
   if (!assemblyView) {
     const { createAssemblyView } = await import('./assembly.js');
-    assemblyView ??= createAssemblyView(assemblyBox);
+    assemblyView ??= createAssemblyView(assemblyBox, { print: true });
   }
   if (last && mode === '3d') assemblyView.show(last);
 }
@@ -108,6 +110,8 @@ function setReady(result, source) {
   svgButton.disabled = !ready;
   dxfButton.disabled = !ready?.result.dxf;
   zipButton.disabled = !ready;
+  for (const b of printButtons)
+    b.disabled = !(ready?.result.assembly.length || ready?.result.flat?.length);
   if (lightburnButton) lightburnButton.disabled = !ready;
 }
 
@@ -509,6 +513,14 @@ lightburnButton?.addEventListener('click', () => {
   const result = current();
   if (result) host.lightburn(`${baseName()}.svg`, result.svg, lightburnButton);
 });
+for (const b of printButtons)
+  b.addEventListener('click', () => {
+    const result = current();
+    if (!result) return;
+    const format = b.dataset.download;
+    const data = toModel(result, format, { layout: 'print', markHeight: 0.6 });
+    download(`${baseName()}.${format}`, data, format === 'stl' ? 'model/stl' : 'model/3mf');
+  });
 zipButton.addEventListener('click', () => {
   const result = current();
   if (!result) return;

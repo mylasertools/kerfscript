@@ -16,6 +16,8 @@ $kerf = 0.15; // [0:0.01:0.3]
 clearance = 0.15; // [0:0.05:0.4]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "book-brace";
 $material = "plywood";
 t = $thickness;
 assert(brace_height < height - 12, "Gusset must be lower than the upright");

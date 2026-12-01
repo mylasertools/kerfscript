@@ -98,7 +98,8 @@ export function parameters(source: string): { parameters: Parameter[] } {
   // Settings whose `when` follows a [...], so it is surely a condition
   const afterControl = new Set<Parameter>();
   for (const s of program.body) {
-    if (s.kind !== 'assign' || /^\$f[nas]$/.test(s.name)) continue;
+    // $print names the program's print group, never a setting
+    if (s.kind !== 'assign' || /^\$(f[nas]|print)$/.test(s.name)) continue;
     const lit = literal(s.value);
     if (!lit.ok) continue;
     const group =

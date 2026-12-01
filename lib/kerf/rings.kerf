@@ -12,7 +12,8 @@ function ring_core_width(hole, clearance = 0.1) = sqrt(hole * hole - pow($thickn
 // through them all. The core plates are half-lapped; with `feet` they have
 // two tabs each below z = 0, for a base to cut slots for: give the base
 // slots = [str(name, " core A"), str(name, " core B")]. Rings of the same
-// size are one part with several copies.
+// size are one part with several copies. Laid out to 3D print, the rings
+// and core plates are one object, `name`.
 module ring_stack(diameters, hole, name = "ring", count = undef, feet = true, clearance = 0.1) {
   t = $thickness;
   ds = [for (d = is_list(diameters) ? diameters : [for (i = [0:count - 1]) diameters]) round(d * 100) / 100];
@@ -29,7 +30,7 @@ module ring_stack(diameters, hole, name = "ring", count = undef, feet = true, cl
     str("A hole of ", hole, " mm leaves the core plates too thin beside their slot in ", t, " mm material; make it at least ", least, " mm"));
   sizes = [for (i = [0:n - 1]) if (len([for (k = [0:n - 1]) if (k < i && ds[k] == ds[i]) k]) == 0) ds[i]];
   for (d = sizes) let (at = [for (k = [0:n - 1]) if (ds[k] == d) [0, 0, k * t]])
-    part(len(sizes) == 1 ? name : str(name, " ", round(d * 10) / 10), qty = len(at), at = at) difference() {
+    part(len(sizes) == 1 ? name : str(name, " ", round(d * 10) / 10), print = name, qty = len(at), at = at) difference() {
       circle(d = d);
       circle(d = hole + clearance);
     }
@@ -45,11 +46,11 @@ module ring_stack(diameters, hole, name = "ring", count = undef, feet = true, cl
     translate([-w / 2, 0]) rect([w, h]);
     if (feet) for (s = [-1, 1]) translate([s * fx - fw / 2, -t]) rect([fw, t + 0.01]);
   }
-  part(str(name, " core A"), at = [0, t / 2, 0], rotate = [90, 0, 0]) difference() {
+  part(str(name, " core A"), print = name, at = [0, t / 2, 0], rotate = [90, 0, 0]) difference() {
     plate();
     translate([-(t + clearance) / 2, h / 2]) rect([t + clearance, h / 2 + 1]);
   }
-  part(str(name, " core B"), at = [-t / 2, 0, 0], rotate = [90, 0, 90]) difference() {
+  part(str(name, " core B"), print = name, at = [-t / 2, 0, 0], rotate = [90, 0, 90]) difference() {
     plate();
     translate([-(t + clearance) / 2, -t - 1]) rect([t + clearance, h / 2 + t + 1]);
   }

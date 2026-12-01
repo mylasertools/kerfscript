@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.13.0 (2026-12-01)
+
+New:
+
+- Print groups: `part(print = "name")` makes the parts with one print
+  name one object in the print layout (`--print`, `layout: "print"`)
+  where they touch and move alike as the model opens (a hinged lid prints
+  apart from its box), so a model joined at its edges prints as one piece
+  instead of parts to glue. A box's bottom and walls print as one cup,
+  standing on its bottom however the box is placed, and its lid prints
+  beside it. An object lies on its first part, on the face away from the
+  rest of it; `print_on = true` on another part lays it on that one, and
+  `"back"` or `"front"` names the face. Parts glued on a part of a
+  group come with it unless they have a print name of their own.
+  `$print` sets the group for every part inside except glued ones, and
+  `print = ""` leaves one out. A group's 3MF object is named after it,
+  and its bodies carry the name as `object`; an object in no group is
+  named after its part.
+- `print = "each"` prints every copy of a part as an object of its own,
+  joined only with the same copy of other parts with `print = "each"`
+  that touch it, so each piece of a chess set built from several parts
+  prints as one. `print("name") { ... }` sets the print group of the
+  parts inside.
+  `$print` at the top level of a program names every part in it,
+  wherever the line is, and is never listed as a setting.
+- Without `print_on`, an object that would hang over air lies on
+  whichever face of its parts needs clearly the least support.
+- `spin(from, to, ratio = 1, stage)` turns the parts inside on an axle
+  as the model opens, `ratio` whole turns, less than 0 the other way, so
+  a gear train plays at its tooth ratios. A spin() inside another turns
+  along with it, as a planet gear on its carrier. Laid out to 3D print, a
+  turning part prints apart from what it turns in. The gears example
+  turns.
+- The libraries put what prints as one piece in print groups: `box()`
+  its bottom and walls, `enclosure()` its body, `flex_box()` its strip
+  and bottom and its lid, `drawers()` its carcass (lying on its back) and
+  each drawer, `ring_stack()` its rings and cores, and `stand()` a sign
+  with its base.
+- A check for what needs supports: `kerf render --print` warns about each
+  object of the print layout that hangs over air, steeper than 45 degrees
+  with nothing under it, and `kerf check --print` lists them, with the
+  parts, the area and the height above the bed. `overhangs(bodies)` gives
+  the same from JavaScript.
+- The playground downloads a 3MF or STL laid out to 3D print, and its 3D
+  view has a Print layout button that shows the objects the files hold
+  and the ones that need supports.
+- The examples that print well as whole pieces have print groups: trays,
+  bins, shelves, stands, lanterns, enclosures, reliefs and sculptures,
+  with their lids, drawers and covers apart. Mechanisms keep their parts
+  loose.
+
+Changes:
+
+- In the print layout, a stack of glued layers lies on its bigger end, so
+  a lid glued over a smaller insert prints on the lid, not on the insert.
+
 ## 0.12.3 (2026-11-30)
 
 Changes:

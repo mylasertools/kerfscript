@@ -21,7 +21,8 @@ module flex_rect(size, bends, width = undef, spacing = 1.5, bridge = 3, r = 0) {
 // corners by living hinges. The bottom's tabs go through slots in the
 // strip; the lid rests on top, kept in place by an insert glued under it.
 // `size` is the outside [width, depth, height], lid included, and `r` the
-// outside corner radius, more than two thicknesses.
+// outside corner radius, more than two thicknesses. Laid out to 3D print,
+// the strip and bottom are one object, "box", and the lid one of its own.
 module flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge = 3) {
   t = $thickness;
   w = size[0];
@@ -40,17 +41,17 @@ module flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge
   bends = [sw / 2 + b / 2, sw / 2 + 1.5 * b + sd, 1.5 * sw + 2.5 * b + sd, 1.5 * sw + 3.5 * b + 2 * sd];
   // The strip stands round the bottom, its outer face out, bending in at
   // each corner; it starts in the middle of the front
-  part("side", at = [w / 2, t, 0], rotate = orient([1, 0, 0], [0, -1, 0]), bend = [for (c = bends) [c - b / 2, c + b / 2, -90]]) difference() {
+  part("side", print = "box", at = [w / 2, t, 0], rotate = orient([1, 0, 0], [0, -1, 0]), bend = [for (c = bends) [c - b / 2, c + b / 2, -90]]) difference() {
     flex_rect([L, h], bends, width = b, spacing = spacing, bridge = bridge);
     // The front run crosses the ends: its slots are cut at both
     for (run = runs, o = [0, L])
       if (run[1] > 0) translate([run[0] + o, 1.5 * t]) slots(run[1], clearance = clearance);
   }
-  part("bottom", at = [t, t, t]) flex_panel([w - 2 * t, d - 2 * t], r - t, sw, sd);
+  part("bottom", print = "box", print_on = true, at = [t, t, t]) flex_panel([w - 2 * t, d - 2 * t], r - t, sw, sd);
   // Opened in a 3D view, the lid lifts off
   if (lid) slide([0, 0, 0.6 * h]) {
-    part("lid", at = [0, 0, h]) rect([w, d], r = r);
-    part("lid insert", at = [t, t, h - t])
+    part("lid", print = "lid", at = [0, 0, h]) rect([w, d], r = r);
+    part("lid insert", print = "lid", at = [t, t, h - t])
       offset(delta = -clearance) rect([w - 2 * t, d - 2 * t], r = r - t);
   }
 }

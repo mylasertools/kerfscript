@@ -39,6 +39,11 @@ export interface AssemblyPart {
   material?: string;
   // Painted this colour, "#rrggbb", which 3D views show over the material
   paint?: string;
+  // Its print group: in the print layout, the parts with one print name
+  // are one object, as the assembly places them
+  print?: string;
+  // Its print object lies on this part's back or front face
+  printOn?: 'back' | 'front' | 'auto';
   matrix: number[];
   outline: Poly[];
   placed: boolean;

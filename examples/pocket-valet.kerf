@@ -17,6 +17,8 @@ $kerf = 0.15; // [0:0.01:0.3]
 clearance = 0.15; // [0:0.05:0.4]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "pocket-valet";
 $material = "plywood";
 t = $thickness;
 span = width - 24;
@@ -31,12 +33,12 @@ step("Glue the walls into the floor") {
   part("End wall", qty = 2, at = [[0, 0, 0], [width - t, 0, 0]], rotate = [90, 0, 90]) finger_rect([depth, tray_height], ["in", "in", "flat", "in"]);
 }
 step("Glue the upright into the floor")
-  part("Perch upright", at = [12, wall_at + t / 2, t], rotate = [90, 0, 0]) difference() {
+  part("Perch upright", print = "perch", at = [12, wall_at + t / 2, t], rotate = [90, 0, 0]) difference() {
     union() { rect([span, perch_height + 10], r = 3); tabs(span); }
     translate([0, perch_height + t / 2]) slots(span, clearance = clearance);
   }
 step("Glue the key perch into the upright")
-  part("Key perch", at = [12, wall_at - t / 2 - reach, t + perch_height]) difference() {
+  part("Key perch", print = "perch", at = [12, wall_at - t / 2 - reach, t + perch_height]) difference() {
     tab_rect([span, reach], [false, false, true, false]);
     for (i = [0:keys - 1]) translate([span * (i + 0.5) / keys, 0]) rect([5, 18], center = true, r = 2);
   }

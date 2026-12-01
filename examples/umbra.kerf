@@ -18,6 +18,8 @@ clearance = 0.15; // [0.10:0.05:0.30]
 $kerf = 0.15; // [0:0.01:0.25]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "umbra";
 $material = "plywood";
 $sheet = [600, 400];
 $gap = 6;
@@ -158,7 +160,7 @@ module fit_test() {
 function fin_at(i) = [-t / 2 * sin(yaws[i]), depths[i] + t / 2 * cos(yaws[i]), 0];
 if (output == "all" || output == "fins") step("Glue the fins into their numbered slots, arrows matching") for (i = [0:5]) part(str("Fin ", i + 1), at = fin_at(i), rotate = [90, 0, yaws[i]]) fin(i);
 if (output == "all" || output == "structure") {
-  part("Base", at = [0, 0, -t]) base();
+  part("Base", print_on = true, at = [0, 0, -t]) base();
   step("Glue the stone and the light holder into their slots") {
     part("Stone", at = [0, 300 + t / 2, 0], rotate = [90, 0, 0]) stone();
     part("Light holder", at = [0, 0, 0], rotate = [90, 0, 0]) light_holder();
