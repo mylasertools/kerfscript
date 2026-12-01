@@ -165,9 +165,10 @@ const from64 = (paths: Paths64): Poly[] =>
 // a program gets every outline the change does not reach back at once.
 // Clipper sees the points rounded to SCALE, so two inputs that round the
 // same give the same result. Each caller gets its own copy, since a host
-// may change the outlines a render hands it.
+// may change the outlines a render hands it. Kept outlines are packed into
+// flat number arrays, about an eighth of the memory of one array per point.
 const REUSE_POINTS = 2_000_000;
-const reused = new Map<string, { out: Poly[]; points: number }>();
+const reused = new Map<string, { out: Float64Array[]; points: number }>();
 let reusedPoints = 0;
 
 function fingerprint(op: string, ...groups: Poly[][]): string {
@@ -193,19 +194,34 @@ function fingerprint(op: string, ...groups: Poly[][]): string {
   return `${op}:${n}:${a >>> 0}:${b >>> 0}`;
 }
 
-const copied = (polys: Poly[]): Poly[] => polys.map((p) => p.map(([x, y]): Pt => [x, y]));
+const packed = (polys: Poly[]): Float64Array[] =>
+  polys.map((p) => {
+    const flat = new Float64Array(p.length * 2);
+    for (let i = 0; i < p.length; i++) {
+      flat[2 * i] = p[i][0];
+      flat[2 * i + 1] = p[i][1];
+    }
+    return flat;
+  });
+
+const unpacked = (flats: Float64Array[]): Poly[] =>
+  flats.map((flat) => {
+    const p: Pt[] = new Array(flat.length / 2);
+    for (let i = 0; i < p.length; i++) p[i] = [flat[2 * i], flat[2 * i + 1]];
+    return p;
+  });
 
 function reuse(key: string, make: () => Poly[]): Poly[] {
   const hit = reused.get(key);
   if (hit) {
     reused.delete(key);
     reused.set(key, hit);
-    return copied(hit.out);
+    return unpacked(hit.out);
   }
   const out = make();
   const points = out.reduce((sum, p) => sum + p.length, 1);
   if (points <= REUSE_POINTS / 8) {
-    reused.set(key, { out: copied(out), points });
+    reused.set(key, { out: packed(out), points });
     reusedPoints += points;
     for (const [k, v] of reused) {
       if (reusedPoints <= REUSE_POINTS) break;
@@ -427,7 +443,14 @@ export function strokeLines(lines: Poly[], width: number): Poly[] {
   if (!lines.length || width <= 0) return [];
   return reuse(fingerprint(`s${width}`, lines), () =>
     from64(
-      inflatePaths(to64(lines), (width / 2) * SCALE, JoinType.Round, EndType.Round, 2, 0.01 * SCALE),
+      inflatePaths(
+        to64(lines),
+        (width / 2) * SCALE,
+        JoinType.Round,
+        EndType.Round,
+        2,
+        0.01 * SCALE,
+      ),
     ),
   );
 }
