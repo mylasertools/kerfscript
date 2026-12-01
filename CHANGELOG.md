@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Changes:
+
+- Rendering the same program again with one setting changed is faster:
+  fonts are parsed once per font source, and the results of unions,
+  differences, intersections, offsets and strokes are kept between renders
+  (up to 2 million points) and reused when the same outlines come in. A
+  name batch that changes only the text redraws only the text. Each render
+  still gets its own copy, and limits count as before.
+  `forgetReusedShapes()` drops the kept results.
+
 ## 0.12.2 (2026-11-28)
 
 New:

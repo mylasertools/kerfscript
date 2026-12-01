@@ -160,20 +160,86 @@ const rings = (polys: Poly[]): Paths64 => to64(polys).map(ring);
 const from64 = (paths: Paths64): Poly[] =>
   paths.filter((p) => p.length >= 2).map((p) => p.map((q): Pt => [q.x / SCALE, q.y / SCALE]));
 
+// Results of the slow outline operations, kept between renders by what
+// went in: rendered again with one setting changed, as a name batch does,
+// a program gets every outline the change does not reach back at once.
+// Clipper sees the points rounded to SCALE, so two inputs that round the
+// same give the same result. Each caller gets its own copy, since a host
+// may change the outlines a render hands it.
+const REUSE_POINTS = 2_000_000;
+const reused = new Map<string, { out: Poly[]; points: number }>();
+let reusedPoints = 0;
+
+function fingerprint(op: string, ...groups: Poly[][]): string {
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  let n = 0;
+  const mix = (v: number) => {
+    a = Math.imul(a ^ v, 0x01000193);
+    b = Math.imul(b ^ v, 0x5bd1e995);
+    b ^= b >>> 15;
+  };
+  for (const g of groups) {
+    mix(g.length);
+    for (const p of g) {
+      mix(p.length);
+      for (const [x, y] of p) {
+        mix(Math.round(x * SCALE) | 0);
+        mix(Math.round(y * SCALE) | 0);
+      }
+      n += p.length;
+    }
+  }
+  return `${op}:${n}:${a >>> 0}:${b >>> 0}`;
+}
+
+const copied = (polys: Poly[]): Poly[] => polys.map((p) => p.map(([x, y]): Pt => [x, y]));
+
+function reuse(key: string, make: () => Poly[]): Poly[] {
+  const hit = reused.get(key);
+  if (hit) {
+    reused.delete(key);
+    reused.set(key, hit);
+    return copied(hit.out);
+  }
+  const out = make();
+  const points = out.reduce((sum, p) => sum + p.length, 1);
+  if (points <= REUSE_POINTS / 8) {
+    reused.set(key, { out: copied(out), points });
+    reusedPoints += points;
+    for (const [k, v] of reused) {
+      if (reusedPoints <= REUSE_POINTS) break;
+      reused.delete(k);
+      reusedPoints -= v.points;
+    }
+  }
+  return out;
+}
+
+// Forgets every kept result, for a host that wants its memory back
+export function forgetReusedShapes(): void {
+  reused.clear();
+  reusedPoints = 0;
+}
+
 export function union(regions: Poly[], fill: 'nonzero' | 'evenodd' = 'nonzero'): Poly[] {
   if (!regions.length) return [];
   const rule = fill === 'evenodd' ? FillRule.EvenOdd : FillRule.NonZero;
-  return from64(clipUnion(rings(regions), rule)).filter((p) => p.length >= 3);
+  return reuse(fingerprint(`u${rule}`, regions), () =>
+    from64(clipUnion(rings(regions), rule)).filter((p) => p.length >= 3),
+  );
 }
 
 function boolean(type: ClipType, a: Poly[], b: Poly[]): Poly[] {
   if (!a.length) return [];
-  const c = new Clipper64();
-  c.addSubject(rings(a));
-  if (b.length) c.addClip(rings(b));
-  const out: Paths64 = [];
-  c.execute(type, FillRule.NonZero, out);
-  return from64(out).filter((p) => p.length >= 3);
+  return reuse(fingerprint(`b${type}`, a, b), () => {
+    const c = new Clipper64();
+    c.addSubject(rings(a));
+    if (b.length) c.addClip(rings(b));
+    const out: Paths64 = [];
+    c.execute(type, FillRule.NonZero, out);
+    return from64(out).filter((p) => p.length >= 3);
+  });
 }
 
 export const difference = (a: Poly[], b: Poly[]) =>
@@ -344,28 +410,26 @@ export function offset(
   if (delta === 0) return union(regions);
   const jt =
     join === 'round' ? JoinType.Round : join === 'square' ? JoinType.Square : JoinType.Miter;
-  const out = inflatePaths(
-    rings(union(regions)),
-    delta * SCALE,
-    jt,
-    EndType.Polygon,
-    2,
-    arcTolerance * SCALE,
-  );
-  return from64(out).filter((p) => p.length >= 3);
+  return reuse(fingerprint(`o${jt}:${delta}:${arcTolerance}`, regions), () => {
+    const out = inflatePaths(
+      rings(union(regions)),
+      delta * SCALE,
+      jt,
+      EndType.Polygon,
+      2,
+      arcTolerance * SCALE,
+    );
+    return from64(out).filter((p) => p.length >= 3);
+  });
 }
 
 export function strokeLines(lines: Poly[], width: number): Poly[] {
   if (!lines.length || width <= 0) return [];
-  const out = inflatePaths(
-    to64(lines),
-    (width / 2) * SCALE,
-    JoinType.Round,
-    EndType.Round,
-    2,
-    0.01 * SCALE,
+  return reuse(fingerprint(`s${width}`, lines), () =>
+    from64(
+      inflatePaths(to64(lines), (width / 2) * SCALE, JoinType.Round, EndType.Round, 2, 0.01 * SCALE),
+    ),
   );
-  return from64(out);
 }
 
 export function pieces(regions: Poly[]): Poly[][] {

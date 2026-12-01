@@ -14,6 +14,7 @@ export { formatError, type FormatOptions } from './diagnostics.js';
 export { format, type FormatOptions as FormatterOptions } from './format.js';
 export { DEFAULT_LAYERS, DEFAULT_LIMITS, type LayerDef, type Limits } from './evaluator.js';
 export type { LayerPath } from './export/svg.js';
+export { forgetReusedShapes } from './geometry.js';
 export type { FontSource } from './text.js';
 export type { Value } from './values.js';
 export {

@@ -26,6 +26,9 @@ function capHeight(font: OtFont, size: number): number {
   return b ? b[3] : (font.ascender / font.unitsPerEm) * size;
 }
 
+// Fonts parsed once per source, however many renders use them
+const parsedSources = new WeakMap<FontSource, OtFont>();
+
 export class FontBook {
   private parsed = new Map<string, OtFont>();
   readonly missing = new Set<string>();
@@ -55,11 +58,15 @@ export class FontBook {
         `Font "${key}" is not available.${this.names().length ? ` Available fonts: ${this.names().join(', ')}` : ''}`,
       );
     }
-    const buf =
-      src instanceof Uint8Array
-        ? src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength)
-        : src;
-    const font = parseFont(buf as ArrayBuffer) as unknown as OtFont;
+    let font = parsedSources.get(src);
+    if (!font) {
+      const buf =
+        src instanceof Uint8Array
+          ? src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength)
+          : src;
+      font = parseFont(buf as ArrayBuffer) as unknown as OtFont;
+      parsedSources.set(src, font);
+    }
     this.parsed.set(key, font);
     return font;
   }
