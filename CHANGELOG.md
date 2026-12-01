@@ -16,12 +16,13 @@ New:
   group come with it unless they have a print name of their own.
   `$print` sets the group for every part inside except glued ones, and
   `print = ""` leaves one out. A group's 3MF object is named after it,
-  and its bodies carry the name as `object`.
+  and its bodies carry the name as `object`; an object in no group is
+  named after its part.
 - `print = "each"` prints every copy of a part as an object of its own.
   `$print` at the top level of a program names every part in it,
   wherever the line is, and is never listed as a setting.
-- Without `print_on`, an object that would hang over air lies the way of
-  its biggest parts' faces that needs clearly the least support.
+- Without `print_on`, an object that would hang over air lies on
+  whichever face of its parts needs clearly the least support.
 - `spin(from, to, ratio = 1, stage)` turns the parts inside on an axle
   as the model opens, `ratio` whole turns, less than 0 the other way, so
   a gear train plays at its tooth ratios. A spin() inside another turns

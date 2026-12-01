@@ -76,7 +76,7 @@ in.
 An object lies on its first part, on the face away from the rest of it,
 so the tray stands on its bottom however the assembly turns it. If it
 would hang over air that way, it is tried on both faces of each of its
-four biggest parts, and lies the way that needs clearly the least
+parts, small ones too, and lies the way that needs clearly the least
 support. `print_on = true` on a part lays the object on that part
 instead, on its face away from the rest: a cabinet on its back panel, so
 its shelves stand up and nothing hangs over air, or a sculpture on its

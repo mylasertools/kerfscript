@@ -433,7 +433,7 @@ test('print = "name" makes the parts one print object: a box stands as one cup, 
     objects.map((o) => [o[0].object, o.map((b) => b.name)]),
     [
       ['box', ['bottom', 'front', 'back', 'left', 'right']],
-      [undefined, ['lid']],
+      ['lid', ['lid']],
     ],
   );
   const span = (o) => {
@@ -660,6 +660,17 @@ $print = "set";`;
     [['coaster 1'], ['coaster 2'], ['coaster 3'], ['ring 1', 'ring 2', 'ring 3']],
   );
   assert.equal(bodies.find((b) => b.name === 'ring').object, 'set');
+  // An object in no group is named after its part, and copy
+  assert.deepEqual(
+    bodies.filter((b) => b.name === 'coaster').map((b) => b.object),
+    ['coaster', 'coaster (2)', 'coaster (3)'],
+  );
+  // and so is each part of a model with nothing placed
+  const loose = meshBodies(render('part("piece", qty = 2) square(20);'), { layout: 'print' });
+  assert.deepEqual(
+    loose.map((b) => b.object),
+    ['piece', 'piece (2)'],
+  );
   assert.deepEqual(
     parameters(src).parameters.map((p) => p.name),
     ['$thickness', 'size'],

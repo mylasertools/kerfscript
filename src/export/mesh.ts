@@ -621,7 +621,12 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       };
       bodies.push(...partBodies(p, m, o, bent, cuts, g, cover));
     }
-    if (name !== undefined) for (const b of bodies) b.object = name;
+    // Named after its print group, or its first part
+    const first = bodies[0];
+    const title =
+      name ??
+      (first && (first.copy && first.copy > 1 ? `${first.name} (${first.copy})` : first.name));
+    for (const b of bodies) b.object = title;
     // What the object takes up, from its solids as made, bent parts and all
     let [x0, y0, zMin, x1, y1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity];
     for (const b of bodies)
@@ -635,35 +640,34 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     for (const b of bodies) for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
     return { bodies, box: [x0, y0, x1, y1] };
   };
-  // Without print_on, an object that would hang over air lies the way of
-  // its biggest parts' faces that needs the least support, when that is
-  // clearly less
+  // Without print_on, an object that would hang over air lies on whichever
+  // face of its parts needs the least support, when that is clearly less.
+  // Each way down is tried once, the ways most of its parts face first.
   const objects = groups.map((group, g) => {
     const made = build(group, g);
     if (group.members.some((i) => all[i].printOn)) return made;
     let best = { made, area: hangingArea(made.bodies) };
     if (best.area < 20) return made;
-    const turn = (f: number[]) =>
-      f
-        .slice(0, 11)
-        .map((v) => v.toFixed(4))
-        .join(',');
-    const tried = new Set([turn(group.frame)]);
-    const biggest = [...group.members]
-      .sort(
-        (a, b) =>
-          Math.abs(all[b].outline.reduce((s, r) => s + area(r), 0)) -
-          Math.abs(all[a].outline.reduce((s, r) => s + area(r), 0)),
-      )
-      .slice(0, 4);
-    for (const i of biggest)
+    const down = (f: number[]) => [f[2], f[6], f[10]].map((v) => v.toFixed(3)).join(',');
+    const tried = new Set([down(group.frame)]);
+    const ways = new Map<string, { frame: number[]; area: number }>();
+    for (const i of group.members) {
+      const a = Math.abs(all[i].outline.reduce((s, r) => s + area(r), 0));
       for (const frame of [all[i].matrix, multiply(all[i].matrix, FLIP)]) {
-        if (tried.has(turn(frame))) continue;
-        tried.add(turn(frame));
-        const other = build({ ...group, frame }, g);
-        const a = hangingArea(other.bodies);
-        if (a < best.area * 0.9 - 5) best = { made: other, area: a };
+        const k = down(frame);
+        if (tried.has(k)) continue;
+        const w = ways.get(k);
+        if (w) w.area += a;
+        else ways.set(k, { frame, area: a });
       }
+    }
+    const order = [...ways.values()].sort((a, b) => b.area - a.area).slice(0, 32);
+    for (const { frame } of order) {
+      const other = build({ ...group, frame }, g);
+      const a = hangingArea(other.bodies);
+      if (a < best.area * 0.9 - 5) best = { made: other, area: a };
+      if (best.area < 20) break;
+    }
     return best.made;
   });
   const moves = packed(
@@ -703,9 +707,22 @@ export function meshBodies(source: MeshSource, options: MeshOptions = {}): Body[
     (p) => p.outline.length,
   );
   const matrices = flat ? flatMatrices(parts, o.gap) : parts.map((p) => p.matrix);
-  const out = parts.flatMap((p, i) =>
-    partBodies(p, matrices[i], { ...o, layout: flat ? 'flat' : 'assembled' }, !flat, cuts, i),
-  );
+  const out = parts.flatMap((p, i) => {
+    const bodies = partBodies(
+      p,
+      matrices[i],
+      { ...o, layout: flat ? 'flat' : 'assembled' },
+      !flat,
+      cuts,
+      i,
+    );
+    // Laid out to print, each part is an object of its own, named after it
+    if (o.layout === 'print') {
+      const title = p.copy && p.copy > 1 ? `${p.name} (${p.copy})` : p.name;
+      for (const b of bodies) b.object = title;
+    }
+    return bodies;
+  });
   if (!flat && o.hardware) {
     for (const h of source.hardware ?? []) {
       const b = hardwareBody(h);
