@@ -31,7 +31,7 @@ profile = spline_points([[0, belly * 0.7], [belly_at * n, belly], [0.8 * n, neck
 function width_at(k) = lookup(k, profile);
 assert(neck > hole + 8, "Make the neck wider or the hole smaller");
 step("Slide the two core plates together and stand them in the base")
-  part("Base", at = [0, 0, -t], slots = ["Vase core A", "Vase core B"]) circle(d = belly * 0.7 + 16);
+  part("Base", print = "Vase", at = [0, 0, -t], slots = ["Vase core A", "Vase core B"]) circle(d = belly * 0.7 + 16);
 // Each ring rounded to the nearest millimetre, so alike rings share a part
 step("Thread the rings over the core, biggest at the belly, gluing each to the one below")
   ring_stack([for (k = [0:n - 1]) round(width_at(k))], hole, name = "Vase");

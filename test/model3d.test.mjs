@@ -7,7 +7,16 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { meshBodies, render, to3mf, toGlb, toModel, toStl, triangulate } from '../dist/index.js';
+import {
+  meshBodies,
+  overhangs,
+  render,
+  to3mf,
+  toGlb,
+  toModel,
+  toStl,
+  triangulate,
+} from '../dist/index.js';
 
 const font = {
   fonts: { A: readFileSync('fonts/AtkinsonHyperlegible-Regular.ttf') },
@@ -414,6 +423,165 @@ part("badge", glue = "strip", at = [2, 2, 0]) rect([10, 10]);
   );
 });
 
+test('print = "name" makes the parts one print object: a box stands as one cup, its lid apart', () => {
+  const r = render('use <kerf/box>\n$thickness = 3;\nbox([120, 80, 50], lid = true);');
+  const bodies = meshBodies(r, { layout: 'print' });
+  const objects = [...new Set(bodies.map((b) => b.instance))].map((i) =>
+    bodies.filter((b) => b.instance === i),
+  );
+  assert.deepEqual(
+    objects.map((o) => [o[0].object, o.map((b) => b.name)]),
+    [
+      ['box', ['bottom', 'front', 'back', 'left', 'right']],
+      [undefined, ['lid']],
+    ],
+  );
+  const span = (o) => {
+    const bs = o.map(box);
+    return [0, 1, 2].map((k) =>
+      Math.round(Math.max(...bs.map((b) => b[1][k])) - Math.min(...bs.map((b) => b[0][k]))),
+    );
+  };
+  // The cup stands as assembled, on the bed; the lid lies flat
+  assert.deepEqual(span(objects[0]), [120, 80, 50]);
+  assert.deepEqual(span(objects[1]), [120, 80, 3]);
+  for (const o of objects) assert.equal(Math.min(...o.map((b) => box(b)[0][2])), 0);
+  // One 3MF object named after the group, and one for the lid
+  const zip = Buffer.from(toModel(r, '3mf', { layout: 'print' })).toString('latin1');
+  const model = zip.slice(zip.indexOf('<?xml', zip.indexOf('3D/3dmodel.model')));
+  assert.equal((model.match(/<item /g) ?? []).length, 2);
+  assert.match(model, /<object id="\d+" type="model" name="box"><components>/);
+});
+
+test('a print group splits where its parts do not touch, and lies on its first part however it is placed', () => {
+  const objectsOf = (src) => {
+    const bodies = meshBodies(render(src), { layout: 'print' });
+    return [...new Set(bodies.map((b) => b.instance))].map((i) =>
+      bodies.filter((b) => b.instance === i),
+    );
+  };
+  const apart = objectsOf(
+    '$thickness = 3; part("a", print = "x", at = [0, 0, 0]) rect(10); part("b", print = "x", at = [0, 0, 20]) rect(10);',
+  );
+  assert.deepEqual(
+    apart.map((o) => [o[0].object, o.map((b) => b.name)]),
+    [
+      ['x', ['a']],
+      ['x', ['b']],
+    ],
+  );
+  const two = objectsOf(
+    'use <kerf/box>\n$thickness = 3;\nbox([60, 40, 30]);\nplace(at = [100, 0, 0]) box([60, 40, 30]);',
+  );
+  assert.equal(two.length, 2);
+  const span = (o) => {
+    const bs = o.map(box);
+    return [0, 1, 2].map((k) =>
+      Math.round(Math.max(...bs.map((b) => b[1][k])) - Math.min(...bs.map((b) => b[0][k]))),
+    );
+  };
+  for (const turn of ['[30, 0, 0]', '[90, 0, 0]', '[180, 0, 0]']) {
+    const [cup] = objectsOf(
+      `use <kerf/box>\n$thickness = 3;\nplace(rotate = ${turn}) box([60, 40, 30]);`,
+    );
+    assert.deepEqual(span(cup), [60, 40, 30], turn);
+    // The bottom on the bed, the walls up from it
+    assert.deepEqual(
+      box(cup.find((b) => b.name === 'bottom')).map((v) => Math.round(v[2])),
+      [0, 3],
+      turn,
+    );
+  }
+});
+
+test('a flat stack lies on its bigger end, and print_on picks the face an object lies on', () => {
+  const z = (src) =>
+    Object.fromEntries(
+      meshBodies(render(src), { layout: 'print' })
+        .filter((b) => b.kind === 'part')
+        .map((b) => [b.name, box(b).map((v) => Math.round(v[2]))]),
+    );
+  // A lid glued over a smaller insert prints on the lid, not the insert
+  assert.deepEqual(
+    z(`$thickness = 3;
+part("lid", at = [0, 0, 50]) rect([160, 120]);
+part("insert", glue = "lid", face = "bottom", at = [5, 5, 0]) rect([150, 110]);`),
+    { lid: [0, 3], insert: [3, 6] },
+  );
+  // A shelf unit lies on its back, its shelves standing up from it
+  const shelf = z(`$thickness = 3;
+part("back", print = "shelf", print_on = "front", at = [0, 0, 0], rotate = [90, 0, 0]) rect([100, 240]);
+part("board", print = "shelf", at = [0, 0, 0]) rect([100, 60]);`);
+  assert.deepEqual(shelf.back, [0, 3]);
+  assert.deepEqual(shelf.board, [3, 63]);
+  assert.throws(() => render('part("x", print_on = "top") rect(5);'), /print_on must be/);
+  // Without print_on, the first part lies on the face away from the rest:
+  // a back panel with shelves on its +y side lies under them
+  const auto = z(`$thickness = 3;
+part("back", print = "unit", at = [0, 0, 0], rotate = [90, 0, 0]) rect([100, 240]);
+part("board", print = "unit", qty = 2, at = [[0, 0, 0], [0, 0, 120]]) rect([100, 60]);`);
+  assert.deepEqual(auto.back, [0, 3]);
+  assert.deepEqual(auto.board, [3, 63]);
+  // and the reverse: shelves on the panel's -y side
+  const other = z(`$thickness = 3;
+part("back", print = "unit", at = [0, 63, 0], rotate = [90, 0, 0]) rect([100, 240]);
+part("board", print = "unit", at = [0, 0, 0]) rect([100, 60]);`);
+  assert.deepEqual(other.back, [0, 3]);
+});
+
+test('print_on = true lies on that part, away from the rest; $print leaves glued parts with their host', () => {
+  const r = render(`$thickness = 3;
+$print = "unit";
+part("side", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([40, 60]);
+part("top", print_on = true, at = [0, 0, 60]) rect([100, 40]);
+part("lid", print = "lid", at = [0, 0, 100]) rect([50, 50]);
+part("knob", glue = "lid", at = [20, 20, 0]) circle(d = 10);`);
+  const bodies = meshBodies(r, { layout: 'print' });
+  const z = (name) =>
+    bodies.filter((b) => b.name === name).map((b) => box(b).map((v) => Math.round(v[2])));
+  // Upside down on its top, the sides standing up from it
+  assert.deepEqual(z('top'), [[0, 3]]);
+  assert.deepEqual(z('side'), [
+    [3, 63],
+    [3, 63],
+  ]);
+  // The knob prints with the lid it is glued on, not in "unit"
+  assert.equal(bodies.find((b) => b.name === 'knob').object, 'lid');
+  assert.equal(
+    bodies.find((b) => b.name === 'knob').instance,
+    bodies.find((b) => b.name === 'lid').instance,
+  );
+});
+
+test('a glued part with a print name of its own prints apart, flat; $print groups every part', () => {
+  const r = render(`
+$thickness = 3;
+part("base", print = "stand", at = [0, 0, 0]) rect([80, 40]);
+part("back", print = "stand", at = [0, 37, 3], rotate = [90, 0, 0]) rect([80, 60]);
+part("badge", print = "badge", glue = "back", at = [20, 20, 0]) circle(d = 30);
+part("tag", print = "", glue = "back", at = [60, 40, 0]) circle(d = 10);
+$print = "set";
+part("a", at = [0, 0, 100]) rect([10, 10]);
+part("b", at = [10, 0, 100]) rect([10, 10]);
+`);
+  const bodies = meshBodies(r, { layout: 'print' });
+  const groups = [...new Set(bodies.map((b) => b.instance))].map((i) =>
+    bodies.filter((b) => b.instance === i),
+  );
+  assert.deepEqual(
+    groups.map((o) => [o[0].object, o.map((b) => b.name)]),
+    [
+      ['stand', ['base', 'back', 'tag']],
+      ['badge', ['badge']],
+      ['set', ['a', 'b']],
+    ],
+  );
+  // The badge on its own lies flat, not upright as it is glued
+  const [lo, hi] = box(groups[1][0]);
+  assert.equal(Math.round(hi[2] - lo[2]), 3);
+  assert.throws(() => render('part("x", print = 1) rect(5);'), /print must be a name/);
+});
+
 test('kerf render --print lays glued stacks out as one object each', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kerf-print-'));
   const src = join(dir, 'm.kerf');
@@ -426,4 +594,31 @@ test('kerf render --print lays glued stacks out as one object each', () => {
   const zip = readFileSync(out).toString('latin1');
   const model = zip.slice(zip.indexOf('<?xml', zip.indexOf('3D/3dmodel.model')));
   assert.equal((model.match(/<item /g) ?? []).length, 1);
+});
+
+test('overhangs() finds what hangs over air in the print layout, and not what a ledge or slope holds', () => {
+  const over = (src) => overhangs(meshBodies(render(src), { layout: 'print' }));
+  // An upright cup and a stack of rings each a little wider: nothing
+  assert.deepEqual(over('use <kerf/box>\n$thickness = 3;\nbox([60, 40, 30], lid = true);'), []);
+  assert.deepEqual(
+    over(`$thickness = 3;
+$print = "vase";
+for (i = [0:5]) part(str("ring ", i), at = [0, 0, 3 * i]) circle(d = 40 + 2 * i);`),
+    [],
+  );
+  // A table: its top bridges the legs, 3 mm up
+  const table = over(`$thickness = 3;
+$print = "table";
+part("top", print_on = "back", at = [0, 0, 40]) rect([100, 60]);
+part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([60, 40]);`);
+  assert.equal(table.length, 1);
+  assert.equal(table[0].object, 'table');
+  assert.deepEqual(table[0].parts, ['top']);
+  assert.equal(table[0].height, 40);
+  assert.ok(Math.abs(table[0].area - 94 * 60) < 200, String(table[0].area));
+  // A program's own $print that is not a name is no print group
+  assert.equal(
+    render('$print = true; part("x", at = [0, 0, 0]) rect(5);').assembly[0].print,
+    undefined,
+  );
 });

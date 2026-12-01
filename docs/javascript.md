@@ -197,13 +197,18 @@ const print = toModel(render(source), '3mf', { layout: 'print', markHeight: 0.6 
 
 The format is `"glb"`, `"3mf"` or `"stl"`, and the result a `Uint8Array`.
 `layout` is `"assembled"` (the default), `"flat"` (every part side by side,
-front up) or `"print"` (each part with what is glued on it as one object of
-coloured layers). Each entry of `result.assembly` with `glued` gives the
+front up) or `"print"` (each print group, or part with what is glued on
+it, as one object of coloured layers). Each entry of `result.assembly` with `glued` gives the
 index of the entry it is glued on.
 `meshBodies(result, options)` gives the solid bodies (positions and
 triangles in millimetres, z up) for a viewer of your own; `toGlb()`,
 `to3mf()` and `toStl()` write a list of them. `result.flat` lists every copy
 of every part flat at its own origin, placed or not.
+`overhangs(bodies)` takes the bodies of the print layout and returns the
+objects that hang over air, each with its `object` name, the `parts`
+that hang, the `area` in mm² and the lowest `height` above the bed;
+`angle` (45 degrees from upright) and `minArea` (20 mm²) set what
+counts.
 
 ## format()
 

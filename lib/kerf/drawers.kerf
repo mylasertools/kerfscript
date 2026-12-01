@@ -31,6 +31,8 @@ function drawers_numbers(n, numbers, shuffle) =
 // engraved on the fronts unless `numbers` is false.
 // Children are a façade, drawn on the carcass's front from its bottom left
 // corner: the drawers' openings are cut through it and it is glued on.
+// Laid out to 3D print, the carcass with its shelves, walls and façade is
+// one object lying on its back, "carcass", and each drawer one of its own.
 module drawers(cols = 4, rows = 6, cell = [40, 30], depth = 60, numbers, shuffle, pull = "notch", ease = 0.8, clearance = 0.15, open = 0, font_size, label = "") {
   t = $thickness;
   function n(s) = label == "" ? s : str(label, " ", s);
@@ -44,10 +46,10 @@ module drawers(cols = 4, rows = 6, cell = [40, 30], depth = 60, numbers, shuffle
   facade = $children > 0;
   labels = numbers == false ? [] : drawers_numbers(cols * rows, numbers, shuffle);
   step("Glue up the carcass") {
-    part(n("carcass floor"), at = [0, 0, 0]) finger_rect([W, D], ["flat", "out", "out", "out"]);
-    part(n("carcass top"), at = [0, 0, H - t]) finger_rect([W, D], ["flat", "out", "out", "out"]);
-    part(n("carcass back"), at = [0, D, 0], rotate = [90, 0, 0]) finger_rect([W, H], ["in", "out", "in", "out"]);
-    part(n("carcass side"), qty = 2, at = [[0, 0, 0], [W - t, 0, 0]], rotate = [90, 0, 90])
+    part(n("carcass floor"), print = n("carcass"), at = [0, 0, 0]) finger_rect([W, D], ["flat", "out", "out", "out"]);
+    part(n("carcass top"), print = n("carcass"), at = [0, 0, H - t]) finger_rect([W, D], ["flat", "out", "out", "out"]);
+    part(n("carcass back"), print = n("carcass"), print_on = true, at = [0, D, 0], rotate = [90, 0, 0]) finger_rect([W, H], ["in", "out", "in", "out"]);
+    part(n("carcass side"), print = n("carcass"), qty = 2, at = [[0, 0, 0], [W - t, 0, 0]], rotate = [90, 0, 90])
       finger_rect([D, H], ["in", "in", "in", "flat"]);
   }
   // Shelves and walls halve into each other: each shelf slotted from the
@@ -59,15 +61,15 @@ module drawers(cols = 4, rows = 6, cell = [40, 30], depth = 60, numbers, shuffle
   shelves = [for (j = [1:rows - 1]) j * (cell[1] + t) + t / 2];
   step("Slot the shelves and walls together and slide them in") {
     if (rows > 1)
-      part(n("shelf"), qty = rows - 1, at = [for (z = shelves) [t + g, 0, z - t / 2]])
+      part(n("shelf"), print = n("carcass"), qty = rows - 1, at = [for (z = shelves) [t + g, 0, z - t / 2]])
         slotted_divider(W - 2 * t - 2 * g, inner, cols > 1 ? [for (x = walls) x - t - g] : [], "top", clearance);
     if (cols > 1)
-      part(n("wall"), qty = cols - 1, at = [for (x = walls) [x + t / 2, 0, t + g]], rotate = [0, -90, 0])
+      part(n("wall"), print = n("carcass"), qty = cols - 1, at = [for (x = walls) [x + t / 2, 0, t + g]], rotate = [0, -90, 0])
         slotted_divider(H - 2 * t - 2 * g, inner, rows > 1 ? [for (z = shelves) z - t - g] : [], "bottom", clearance);
   }
   if (facade)
     step("Glue on the front")
-      part(n("front"), at = [0, 0, 0], rotate = [90, 0, 0])
+      part(n("front"), print = n("carcass"), at = [0, 0, 0], rotate = [90, 0, 0])
         difference() {
           children();
           for (i = [0:cols - 1], j = [0:rows - 1])
@@ -88,8 +90,8 @@ module drawers(cols = 4, rows = 6, cell = [40, 30], depth = 60, numbers, shuffle
       num = len(labels) ? labels[k] : undef;
       name = str(n("drawer"), " ", is_undef(num) ? k + 1 : num);
       slide([0, -(0.6 - open) * dd, 0]) {
-        part(str(name, " floor"), at = [x, y0, z]) finger_rect([dw, dd], "out");
-        part(str(name, " front"), at = [x, y0 + t, z], rotate = [90, 0, 0]) {
+        part(str(name, " floor"), print = name, at = [x, y0, z]) finger_rect([dw, dd], "out");
+        part(str(name, " front"), print = name, at = [x, y0 + t, z], rotate = [90, 0, 0]) {
           difference() {
             finger_rect([dw, dh], ["in", "out", "flat", "out"]);
             if (pull == "notch") translate([dw / 2, dh]) circle(d = min(18, dw / 2, (dh - t) * 0.8));
@@ -100,9 +102,9 @@ module drawers(cols = 4, rows = 6, cell = [40, 30], depth = 60, numbers, shuffle
               text(str(num), size = is_undef(font_size) ? min(dh * 0.45, dw * 0.4) : font_size,
                 fit = [dw * 0.7, pull == "hole" ? dh * 0.4 : dh * 0.5], halign = "center", valign = "center");
         }
-        part(str(name, " back"), at = [x, y0 + dd, z], rotate = [90, 0, 0])
+        part(str(name, " back"), print = name, at = [x, y0 + dd, z], rotate = [90, 0, 0])
           finger_rect([dw, dh], ["in", "out", "flat", "out"]);
-        part(str(name, " side"), qty = 2, at = [[x, y0, z], [x + dw - t, y0, z]], rotate = [90, 0, 90])
+        part(str(name, " side"), print = name, qty = 2, at = [[x, y0, z], [x + dw - t, y0, z]], rotate = [90, 0, 90])
           finger_rect([dd, dh], ["in", "in", "flat", "in"]);
       }
     }

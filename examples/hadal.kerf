@@ -19,6 +19,8 @@ clearance = 0.15; // [0.05:0.05:0.25]
 $kerf = 0.15; // [0:0.01:0.3]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "hadal";
 $material = "plywood";
 $sheet = [600, 400];
 $gap = 6;
@@ -165,7 +167,7 @@ if (output == "sculpture") {
   step("Glue cradles A and B into the plinth") {
     part("Cradle A", at = [cradle_x[0] * s - t / 2, 0, 0], rotate = across) cradle(0);
     part("Cradle B", at = [cradle_x[1] * s - t / 2, 0, 0], rotate = across) cradle(1);
-    part("Plinth", at = [0, 0, -t]) plinth();
+    part("Plinth", print_on = true, at = [0, 0, -t]) plinth();
   }
 }
 

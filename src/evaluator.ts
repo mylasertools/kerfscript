@@ -2932,6 +2932,33 @@ export class Evaluator {
           throw new Error(
             `paint must look like "#c8372d" or be a colour's name, as "red", got ${show(paintArg)}`,
           );
+        // print = "body": in the print layout, the parts with one print
+        // name are one object, as the assembly has them; $print gives it
+        // to every part inside, and "" leaves a part out of any
+        // A glued part goes with the part it is glued on unless it has a
+        // print name of its own: $print does not take it away. A $print
+        // that is not a name, as a program's own variable, is no group
+        const ownPrint = this.arg(c.args, 'print', -1);
+        if (ownPrint !== undefined && typeof ownPrint !== 'string')
+          throw new Error(`print must be a name, as "body", got ${show(ownPrint)}`);
+        const dynPrint = glue === undefined ? this.dyn(c.env, '$print') : undefined;
+        const print =
+          (ownPrint ?? (typeof dynPrint === 'string' ? dynPrint : undefined)) || undefined;
+        // print_on = "back": its print object lies on this part's back (or
+        // front) face; true, on the face of it away from the rest
+        const printOnArg = this.arg(c.args, 'print_on', -1);
+        if (
+          printOnArg !== undefined &&
+          printOnArg !== false &&
+          printOnArg !== true &&
+          printOnArg !== 'back' &&
+          printOnArg !== 'front'
+        )
+          throw new Error(`print_on must be true, "back" or "front", got ${show(printOnArg)}`);
+        const printOn =
+          printOnArg === true
+            ? 'auto'
+            : ((printOnArg || undefined) as 'back' | 'front' | undefined);
         // pieces = 2, or "any": the part is meant to be loose pieces
         const piecesArg = this.arg(c.args, 'pieces', -1);
         if (
@@ -3075,6 +3102,8 @@ export class Evaluator {
             kerf: this.kerf(c.env),
             material: toText(this.dyn(c.env, '$material') ?? 'material'),
             ...(paint && { paint }),
+            ...(print && { print }),
+            ...(printOn && { printOn }),
             ...(piecesWanted !== undefined && { pieces: piecesWanted }),
             // A mirrored copy hangs from the mirror of the point
             ...(hang && { hang: flip ? { ...hang, at: [-hang.at[0], hang.at[1]] as Pt } : hang }),

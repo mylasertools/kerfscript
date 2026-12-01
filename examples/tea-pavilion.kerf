@@ -20,6 +20,8 @@ $thickness = 3; // [2:0.5:6]
 $kerf = 0.15; // [0:0.01:0.3]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "tea-pavilion";
 $material = "plywood";
 t = $thickness;
 w = packet_width + 2 * ease + 2 * t;
@@ -53,4 +55,4 @@ step("Glue the ends and sides into the floor") {
 step("Glue one roof slope in place")
   part("Fixed roof", at = [-overhang, -overhang, h - overhang * tan(angle)], rotate = [0, -angle, 0]) rect([slant + extra, d + 2 * overhang]);
 step("Lay the other slope on top, loose for refilling")
-  part("Lift-off roof", at = [w / 2, -overhang, h + roof_rise], rotate = [0, angle, 0]) rect([slant + extra, d + 2 * overhang]);
+  part("Lift-off roof", print = "roof", at = [w / 2, -overhang, h + roof_rise], rotate = [0, angle, 0]) rect([slant + extra, d + 2 * overhang]);

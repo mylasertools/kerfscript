@@ -13,6 +13,8 @@ $thickness = 3; // [2:0.5:6]
 $kerf = 0.15; // [0:0.01:0.3]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "coaster-caddy";
 $material = "plywood";
 t = $thickness;
 w = diameter + 2 * ease + 2 * t;

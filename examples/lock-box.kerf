@@ -56,8 +56,8 @@ assert(zc + b[0] > t + 8, "Make the box taller for the lock");
 module lock_frame() place(at = [xc, ys, zc], rotate = orient([0, 0, -1], [0, -1, 0])) children();
 
 step("Make the box: the bottom, then the walls") {
-  part("Box bottom", at = [0, 0, 0]) finger_rect([width, depth], "out");
-  part("Box front", at = [0, t, 0], rotate = [90, 0, 0]) {
+  part("Box bottom", print = "box", at = [0, 0, 0]) finger_rect([width, depth], "out");
+  part("Box front", print = "box", at = [0, t, 0], rotate = [90, 0, 0]) {
     difference() {
       finger_rect([width, height], ["in", "out", "flat", "out"]);
       if (inside) translate([xc, zc]) circle(d = keyhole);
@@ -67,9 +67,9 @@ step("Make the box: the bottom, then the walls") {
       circle(r = keyhole / 2 + 1.6);
     }
   }
-  part("Box back", at = [0, depth, 0], rotate = [90, 0, 0]) finger_rect([width, height], ["in", "out", "flat", "out"]);
-  part("Box left", rotate = [90, 0, 90]) finger_rect([depth, height], ["in", "in", "flat", "in"]);
-  part("Box right", at = [width - t, 0, 0], rotate = [90, 0, 90]) finger_rect([depth, height], ["in", "in", "flat", "in"]);
+  part("Box back", print = "box", at = [0, depth, 0], rotate = [90, 0, 0]) finger_rect([width, height], ["in", "out", "flat", "out"]);
+  part("Box left", print = "box", rotate = [90, 0, 90]) finger_rect([depth, height], ["in", "in", "flat", "in"]);
+  part("Box right", print = "box", at = [width - t, 0, 0], rotate = [90, 0, 90]) finger_rect([depth, height], ["in", "in", "flat", "in"]);
 }
 step(inside
     ? "Glue the lock inside the front, its keyhole over the one in the wall: the plate, the frame with the cam and the bolt, then the base and the cam hub, glued to the cam"
@@ -77,7 +77,7 @@ step(inside
   lock_frame() material(name = "walnut") cam_lock(throw, locked = locked, name = "Lock", key = false, ring = !inside);
 step(inside ? "Glue the insert under the lid, then the keeper under the insert" : "Glue the insert and the keeper under the lid") {
   module lid() {
-    part("Lid", at = [0, -over, height], slots = inside ? [] : ["Keeper"]) rect([width, depth + over], r = 3);
+    part("Lid", print = "lid", at = [0, -over, height], slots = inside ? [] : ["Keeper"]) rect([width, depth + over], r = 3);
     part("Lid insert", glue = "Lid", face = "bottom", at = [t + 0.3, over + t + 0.3, 0], slots = inside ? ["Keeper"] : [])
       rect([width - 2 * t - 0.6, depth - 2 * t - 0.6], r = 1);
     // The keeper lies beside the lock, three layers in the lock's planes,
@@ -91,8 +91,8 @@ step(inside ? "Glue the insert under the lid, then the keeper under the insert" 
       translate([-1, zc - kb - pocket[1] / 2]) rect([pocket[0] + 1, pocket[1]]);
     }
     material(name = "walnut") {
-      part("Keeper", at = [x0, ys - t, kb], rotate = [90, 0, 0]) keeper_layer(true);
-      part("Keeper side", qty = 2, at = [[x0, ys, kb], [x0, ys - 2 * t, kb]], rotate = [90, 0, 0]) keeper_layer(false);
+      part("Keeper", print = "lid", at = [x0, ys - t, kb], rotate = [90, 0, 0]) keeper_layer(true);
+      part("Keeper side", print = "lid", qty = 2, at = [[x0, ys, kb], [x0, ys - 2 * t, kb]], rotate = [90, 0, 0]) keeper_layer(false);
     }
   }
   // Unlocked, the lid lifts off in the 3D view; locked, the bolt holds it

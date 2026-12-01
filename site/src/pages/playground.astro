@@ -5,7 +5,7 @@ import { models } from '../lib/site.mjs';
 
 <Base
   title="KerfScript playground"
-  description="Write KerfScript in your browser and see the cut file as you type. Change settings, import an SVG drawing, then download SVG or DXF."
+  description="Write KerfScript in your browser and see the cut file as you type. Change settings, import an SVG drawing, then download SVG or DXF, or a 3MF or STL to 3D print."
   wide
   scripts={['/assets/playground.js']}
 >
@@ -26,6 +26,8 @@ import { models } from '../lib/site.mjs';
         <button class="button" data-download="svg" disabled>SVG</button>
         <button class="button" data-download="dxf" disabled>DXF</button>
         <button class="button" data-download="zip" hidden>All sheets (ZIP)</button>
+        <button class="button" data-download="3mf" title="To 3D print in colour: each print group one object" disabled>3MF</button>
+        <button class="button" data-download="stl" title="To 3D print: the print layout as one mesh" disabled>STL</button>
         <button class="button" data-share>Copy link</button>
       </span>
     </div>

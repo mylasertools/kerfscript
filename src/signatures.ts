@@ -626,6 +626,14 @@ export const SIGNATURES: Signature[] = [
         'Pressed into the glue part, as an inlay: they overlap on purpose, so they are not checked against each other',
         'false',
       ),
+      named(
+        'print',
+        'A print group: in the print layout (3MF, STL) the parts with one print name are one object, as the assembly places them; $print sets it for every part inside',
+      ),
+      named(
+        'print_on',
+        'Laid out to 3D print, the object this part is in lies on it: true on its face away from the rest of the object, or on its "back" or "front" face',
+      ),
     ],
     children: true,
     section: 'Parts and sheets',

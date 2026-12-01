@@ -13,18 +13,19 @@ use <kerf/tabs>
 // from x = 0, standing in a base `depth` deep and `margin` wider than it
 // on each side, leaning back by `lean` degrees. Its back face meets the
 // base `back` from the front, half way by default. The parts are `name`
-// and "`name` stand".
+// and "`name` stand". Laid out to 3D print, they are one object, `name`,
+// lying on the base.
 module stand(width, depth = 40, count = undef, tab = undef, lean = 0, margin = 10, back = undef, r = 3, clearance = 0.1, name = "Sign") {
   t = $thickness;
   assert(width > 0, "stand(): width must be more than 0");
   assert(lean >= 0 && lean < 45, "stand(): lean is from 0 up to 45 degrees");
   ys = is_undef(back) ? depth / 2 : back;
   assert(ys > 0 && ys < depth, "stand(): back must be inside the base's depth");
-  part(name, at = [0, ys, t], rotate = [90 - lean, 0, 0]) {
+  part(name, print = name, at = [0, ys, t], rotate = [90 - lean, 0, 0]) {
     children();
     stand_tabs(width, count, tab, lean);
   }
-  part(str(name, " stand"), at = [0, 0, 0]) difference() {
+  part(str(name, " stand"), print = name, print_on = true, at = [0, 0, 0]) difference() {
     translate([-margin, 0]) rect([width + 2 * margin, depth], r = r);
     translate([0, ys]) stand_slots(width, count, tab, lean, clearance);
   }

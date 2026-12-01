@@ -32,6 +32,11 @@ export interface PartShape {
   material: string;
   // Its colour in 3D views, as "#rrggbb", when it is painted
   paint?: string;
+  // Its print group: in the print layout, the parts with one print name
+  // are one object
+  print?: string;
+  // The face its print object lies on: this part's back or front
+  printOn?: 'back' | 'front' | 'auto';
   // How many separate pieces it is meant to cut into, or "any": a part of
   // loose pieces, as a pair of eyes, without a warning
   pieces?: number | 'any';

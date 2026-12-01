@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- Print groups: `part(print = "name")` makes the parts with one print
+  name one object in the print layout (`--print`, `layout: "print"`)
+  where they touch, so a model joined at its edges prints as one piece
+  instead of parts to glue. A box's bottom and walls print as one cup,
+  standing on its bottom however the box is placed, and its lid prints
+  beside it. An object lies on its first part, on the face away from the
+  rest of it; `print_on = true` on another part lays it on that one, and
+  `"back"` or `"front"` names the face. Parts glued on a part of a
+  group come with it unless they have a print name of their own.
+  `$print` sets the group for every part inside except glued ones, and
+  `print = ""` leaves one out. A group's 3MF object is named after it,
+  and its bodies carry the name as `object`.
+- The libraries put what prints as one piece in print groups: `box()`
+  its bottom and walls, `enclosure()` its body, `flex_box()` its strip
+  and bottom and its lid, `drawers()` its carcass (lying on its back) and
+  each drawer, `ring_stack()` its rings and cores, and `stand()` a sign
+  with its base.
+- A check for what needs supports: `kerf render --print` warns about each
+  object of the print layout that hangs over air, steeper than 45 degrees
+  with nothing under it, and `kerf check --print` lists them, with the
+  parts, the area and the height above the bed. `overhangs(bodies)` gives
+  the same from JavaScript.
+- The playground downloads a 3MF or STL laid out to 3D print, and its 3D
+  view has a Print layout button that shows the objects the files hold
+  and the ones that need supports.
+- The examples that print well as whole pieces have print groups: trays,
+  bins, shelves, stands, lanterns, enclosures, reliefs and sculptures,
+  with their lids, drawers and covers apart. Mechanisms keep their parts
+  loose.
+
+Changes:
+
+- In the print layout, a stack of glued layers lies on its bigger end, so
+  a lid glued over a smaller insert prints on the lid, not on the insert.
+
 ## 0.12.3 (2026-11-30)
 
 Changes:

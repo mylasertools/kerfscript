@@ -9,7 +9,9 @@
 // depth, height], lid included. `screw` is the diameter and
 // `screw_length` the length under the head; `nut` is [width, height] of
 // the nut's slot. `cutouts` lists holes in the panels, see
-// enclosure_cutouts(). Opened in a 3D view, the lid lifts off.
+// enclosure_cutouts(). Opened in a 3D view, the lid lifts off. Laid out
+// to 3D print, the bottom and walls are one object, "enclosure", and the
+// lid one of its own.
 module enclosure(size, screw = 3, screw_length = 12, nut = undef, lip = undef, cutouts = [], finger = undef) {
   t = $thickness;
   o = is_undef(lip) ? screw : lip;
@@ -24,7 +26,7 @@ module enclosure(size, screw = 3, screw_length = 12, nut = undef, lip = undef, c
   // Two screws on the front and the back, and one more for every 80 mm
   n = max(2, round(w / 80));
   xs = [for (i = [0:n - 1]) w * (i + 0.5) / n];
-  part("bottom", at = [o, o, 0]) difference() {
+  part("bottom", print = "enclosure", at = [o, o, 0]) difference() {
     finger_rect([w, d], "out", finger = finger);
     enclosure_cutouts("bottom", cutouts);
   }
@@ -33,21 +35,21 @@ module enclosure(size, screw = 3, screw_length = 12, nut = undef, lip = undef, c
     for (x = xs, y = [t / 2, d - t / 2]) translate([o + x, o + y]) circle(d = screw + 0.3, $fn = 24);
     enclosure_cutouts("lid", cutouts);
   }
-  part("front", at = [o, o + t, 0], rotate = [90, 0, 0]) difference() {
+  part("front", print = "enclosure", at = [o, o + t, 0], rotate = [90, 0, 0]) difference() {
     finger_rect([w, h], ["in", "out", "flat", "out"], finger = finger);
     for (x = xs) translate([x, h]) rotate(180) tslot(screw, into, nut_slot);
     enclosure_cutouts("front", cutouts);
   }
-  part("back", at = [o, o + d, 0], rotate = [90, 0, 0]) difference() {
+  part("back", print = "enclosure", at = [o, o + d, 0], rotate = [90, 0, 0]) difference() {
     finger_rect([w, h], ["in", "out", "flat", "out"], finger = finger);
     for (x = xs) translate([x, h]) rotate(180) tslot(screw, into, nut_slot);
     enclosure_cutouts("back", cutouts);
   }
-  part("left", at = [o, o, 0], rotate = [90, 0, 90]) difference() {
+  part("left", print = "enclosure", at = [o, o, 0], rotate = [90, 0, 90]) difference() {
     finger_rect([d, h], ["in", "in", "flat", "in"], finger = finger);
     enclosure_cutouts("left", cutouts);
   }
-  part("right", at = [o + w - t, o, 0], rotate = [90, 0, 90]) difference() {
+  part("right", print = "enclosure", at = [o + w - t, o, 0], rotate = [90, 0, 90]) difference() {
     finger_rect([d, h], ["in", "in", "flat", "in"], finger = finger);
     enclosure_cutouts("right", cutouts);
   }

@@ -37,6 +37,8 @@ $thickness = 3; // [2:0.5:4]
 $kerf = 0.15; // [0:0.01:0.25]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "fracture";
 $material = "plywood";
 $sheet = [450, 450];
 $gap = 6;

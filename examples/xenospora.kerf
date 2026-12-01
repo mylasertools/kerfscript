@@ -21,6 +21,8 @@ clearance = 0.15; // [0.1:0.05:0.3]
 $kerf = 0.15; // [0:0.01:0.25]
 
 /* [Hidden] */
+// Laid out to 3D print, the parts that touch are one object
+$print = "xenospora";
 $material = "plywood";
 $sheet = [600, 400];
 $gap = 6;
@@ -183,7 +185,7 @@ if (output == "all" || output == "fins_b") for (i = [5:8]) placed_fin(i);
 if (output == "all" || output == "fins_c") for (i = [9:12]) placed_fin(i);
 if (output == "all" || output == "structure") {
   step("Cross the two cores and glue them into the root")
-    part("Root", at = [0, 0, -t]) disc(false);
+    part("Root", print_on = true, at = [0, 0, -t]) disc(false);
   step("Lower the crown over the top tabs and glue it")
     part("Crown", at = [0, 0, height]) disc(true);
   step("Cross the two cores and glue them into the root") {

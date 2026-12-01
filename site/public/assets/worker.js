@@ -54,6 +54,8 @@ self.onmessage = async (event) => {
         parts: result.parts,
         // For the 3D view
         assembly: result.assembly,
+        // For the files to 3D print, when nothing is placed
+        flat: result.flat,
         steps: result.steps,
         stages: result.stages,
         hardware: result.hardware,

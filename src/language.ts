@@ -127,6 +127,9 @@ const SPECIAL: Record<string, { value?: string; doc: string }> = {
     value: '"material"',
     doc: 'Material name; parts are packed per material and thickness',
   },
+  $print: {
+    doc: 'Print group for the parts made inside: in the print layout (3MF, STL) the parts with one print name are one object; `""` for none',
+  },
   $sheet: { value: '[600, 400]', doc: 'Sheet size for packing' },
   $gap: { value: '3', doc: 'Space between packed parts and around the sheet edge' },
   $layout: {

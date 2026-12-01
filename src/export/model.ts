@@ -111,13 +111,15 @@ export function to3mf(bodies: Body[]): Uint8Array {
       );
       ids.push(id++);
     }
-    const head = `${meta('name', copyName(group[0]))}${meta('extruder', colourIndex(group[0]) + 1)}`;
+    // A print group's object is named after the group, as "body"
+    const title = group[0].object ?? copyName(group[0]);
+    const head = `${meta('name', title)}${meta('extruder', colourIndex(group[0]) + 1)}`;
     if (ids.length === 1) {
       items.push(`<item objectid="${ids[0]}"/>`);
       settings.push(`<object id="${ids[0]}">${head}</object>`);
     } else {
       objects.push(
-        `<object id="${id}" type="model" name="${xml(copyName(group[0]))}"><components>${ids.map((i) => `<component objectid="${i}"/>`).join('')}</components></object>`,
+        `<object id="${id}" type="model" name="${xml(title)}"><components>${ids.map((i) => `<component objectid="${i}"/>`).join('')}</components></object>`,
       );
       settings.push(`<object id="${id}">${head}${parts.join('')}</object>`);
       items.push(`<item objectid="${id++}"/>`);

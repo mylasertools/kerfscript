@@ -508,6 +508,8 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
         thickness: p.thickness,
         material: p.material,
         ...(p.paint && { paint: p.paint }),
+        ...(p.print && { print: p.print }),
+        ...(p.printOn && { printOn: p.printOn }),
         outline: slit,
         ...(marks.length && { marks }),
       };

@@ -337,6 +337,21 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     top (or bottom) face; its `at` and `rotate` are measured on the face,
     and the parts list says what it is glued to. With as many copies as
     the part it is glued on, one goes on each.
+  - `print = "name"`: a print group. Laid out to 3D print (`--print`,
+    `layout: "print"`), the parts with one print name that touch are one
+    object, as the assembly joins them: a box's bottom and walls print as
+    one cup, and its lid, in no group, as an object of its own. An object
+    lies on its first part, on the face away from the rest of it, so the
+    cup stands on its bottom however the box is placed. A part glued on
+    another prints with it unless it has a print name of its own.
+    `$print = "name"` gives the name to every part made inside, but a
+    glued part still goes with its host; `print = ""` leaves a part out
+    of any group.
+  - `print_on = true`: laid out to 3D print, the object this part is in
+    lies on it, on its face away from the rest, as a shelf unit on its
+    back panel or a stool upside down on its seat. `"back"` or
+    `"front"` names the face. A stack of parallel layers lies on its
+    bigger end.
   - `slots = ["name", ...]`: where the named parts' material passes through
     this part in the assembly, slots are cut through it the shape of their
     cross-section, at any angle, `clearance = 0.1` wider. Draw tabs on one

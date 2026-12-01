@@ -49,6 +49,74 @@ where they show: not under a layer glued over them or on the bed.
 kerf render snow-scene.kerf -o snow-scene.3mf --print
 ```
 
+### Print groups
+
+Parts joined at an edge, not glued face to face, are objects of their own
+unless they share a print group. Give the parts that print as one piece
+the same `print` name, and leave the rest out:
+
+```kerf
+$thickness = 3;
+part("tray", print = "tray", at = [0, 0, 0]) rect([100, 60]);
+part("side", print = "tray", qty = 2, at = [[0, 3, 3], [0, 60, 3]], rotate = [90, 0, 0])
+  rect([100, 20]);
+part("lid", at = [0, 0, 30]) rect([100, 60]);
+```
+
+The tray and its sides print as one piece with the lid beside it on the
+same plate. In the 3MF the group is one object named after it ("tray"),
+each part a piece of it in its colour, so the slicer joins them as it
+slices. Only parts that touch join: two boxes of one group name, apart in
+the assembly, are two objects.
+
+An object lies on its first part, on the face away from the rest of it,
+so the tray stands on its bottom however the assembly turns it.
+`print_on = true` on another part lays the object on that part instead,
+on its face away from the rest: a cabinet on its back panel, so its
+shelves stand up and nothing hangs over air, or a sculpture on its base.
+`print_on = "back"` or `"front"` names the face. A stack of parallel
+layers lies on its bigger end: a lid glued over a smaller insert prints
+on the lid.
+
+Everything glued on a part of the group comes with it, unless it has a
+print name of its own. `$print = "body"` puts every part made after it,
+or inside the block that sets it, in one group, though a glued part
+still goes with its host; `print = ""` takes a part back out. Keep
+parts that move or come out (a lid, a drawer, a perch, a cover over a
+ball) in groups of their own, or in none, so they print loose.
+
+The libraries group what prints as one piece: `box()` its bottom and
+walls ("box"), `enclosure()` its body ("enclosure"), `flex_box()` its
+strip and bottom ("box") and its lid ("lid"), `drawers()` its carcass
+("carcass", lying on its back) and each drawer, `ring_stack()` its rings
+and core plates, and `stand()` a sign with its base. `grid_dividers()`
+leaves its dividers loose, to print flat and slot together.
+
+### Hanging over air
+
+A face that hangs over air needs supports to print: a shelf over nothing,
+a crown over a ring of fins. `kerf render --print` warns about each
+object with more than 20 mm² of it, and `kerf check file.kerf --print`
+lists them:
+
+```sh
+kerf check stem-lab.kerf --print
+```
+
+A face counts as held up when solid of the same object is under it, or
+beside it, lower, and no steeper than 45 degrees from upright. A ledge up
+to 1.5 mm wide counts as held, and so does a gap of 0.3 mm or less, as a
+slot's clearance. A bridge between two walls is listed too; a short one
+often prints without supports. Lay the object another way with
+`print_on` if it needs less support that way.
+
+### In the playground
+
+The playground's 3MF and STL buttons download the print layout. In the
+3D view, **Print layout** shows it as the files have it, with the number
+of objects and the ones that need supports, so you can see what prints as
+one piece before you download.
+
 Each layer takes its colour from its material: a colour in the name
 (`material = "green"`, `"#cc3333 card"`) or a wood or sheet it names. A
 stack with a part bent on a living hinge is laid out part by part, flat.
@@ -89,5 +157,6 @@ const print = toModel(result, '3mf', { layout: 'print', markHeight: 0.6 });
 triangles in millimetres) for a viewer of your own, and `toGlb()`, `to3mf()`
 and `toStl()` write them. The options are `layout` (`"assembled"`,
 `"flat"` or `"print"`), `markHeight`, `lineWidth`, `slitWidth`, `hardware`
-and `gap`.
+and `gap`. `overhangs(bodies)` lists the objects of the print layout that
+hang over air.
 See the [JavaScript API](javascript.md).
