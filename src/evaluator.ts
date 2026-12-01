@@ -463,6 +463,13 @@ export class Evaluator {
       PI: Math.PI,
     };
     for (const [k, v] of Object.entries(defaults)) g.vars.set(k, v);
+    // $print = "name" at the top level names the print group of every
+    // part in the program, wherever in it the line is
+    const filePrint = program.body.find(
+      (s) => s.kind === 'assign' && s.name === '$print' && s.value.kind === 'str',
+    );
+    if (filePrint?.kind === 'assign' && filePrint.value.kind === 'str')
+      g.vars.set('$print', filePrint.value.value);
     const top = new Env(g);
     const shape = this.block(program.body, top, true);
     this.timeMoves();

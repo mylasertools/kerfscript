@@ -21,6 +21,7 @@ import { area, difference, intersection, strokeLines, union, type Poly } from '.
 import { HARDWARE_COLORS, HARDWARE_KINDS } from '../hardware.js';
 import { rodFrame } from '../bores.js';
 import { triangulate } from './triangulate.js';
+import { hangingArea } from './supports.js';
 
 export interface Body {
   /** "Lid", "Lid engrave", "dowel" */
@@ -455,21 +456,24 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     [0, 1, 2].every(
       (k) => boxes[a]![0][k] <= boxes[b]![1][k] + 0.01 && boxes[b]![0][k] <= boxes[a]![1][k] + 0.01,
     );
+  // print = "each": every copy an object of its own, in no group
+  const groupOf = (p: AssemblyPart) => (p.print === 'each' ? undefined : p.print);
   const byName = new Map<string, number[]>();
   all.forEach((p, i) => {
     if (!p.outline.length) return;
     const host = p.glued;
+    const name = groupOf(p);
     if (
       host !== undefined &&
       host !== i &&
       all[host] &&
-      (p.print === undefined || p.print === all[host].print)
+      (name === undefined || name === groupOf(all[host]))
     )
       join(i, host);
-    if (p.print === undefined) return;
-    const same = byName.get(p.print) ?? [];
+    if (name === undefined) return;
+    const same = byName.get(name) ?? [];
     for (const j of same) if (howMoves[i] === howMoves[j] && touch(i, j)) join(i, j);
-    byName.set(p.print, [...same, i]);
+    byName.set(name, [...same, i]);
   });
   const sets = new Map<number, number[]>();
   all.forEach((p, i) => {
@@ -523,8 +527,8 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     return over > under + 1e-6 ? multiply(frame, FLIP) : frame;
   };
   for (const members of sets.values()) {
-    const named = members.find((i) => all[i].print !== undefined);
-    const name = named === undefined ? undefined : all[named].print;
+    const named = members.find((i) => groupOf(all[i]) !== undefined);
+    const name = named === undefined ? undefined : groupOf(all[named]);
     // A print group lies on the back face of its first part not glued on
     // another of it, as a box on its bottom however it is placed, unless
     // a part's print_on says otherwise; bent parts in it are bent, unless
@@ -559,7 +563,11 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     const faceUp = m[10] > 0 === (side === 'front');
     return { height: m[11] + m[10] * z, up: faceUp };
   };
-  const objects = groups.map(({ members, frame, bent, name }, g) => {
+  // An object made lying in `frame`, on the bed
+  const build = (
+    { members, frame, bent, name }: (typeof groups)[number],
+    g: number,
+  ): { bodies: Body[]; box: number[] } => {
     const back = inverse(frame);
     const local = new Map(members.map((i) => [i, multiply(back, all[i].matrix)] as const));
     // The bed, under the lowest corner of the parts, bent as they are made
@@ -624,19 +632,50 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
         x1 = Math.max(x1, b.positions[k]);
         y1 = Math.max(y1, b.positions[k + 1]);
       }
-    return { bodies, box: [x0, y0, x1, y1], zMin };
+    for (const b of bodies) for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
+    return { bodies, box: [x0, y0, x1, y1] };
+  };
+  // Without print_on, an object that would hang over air lies the way of
+  // its biggest parts' faces that needs the least support, when that is
+  // clearly less
+  const objects = groups.map((group, g) => {
+    const made = build(group, g);
+    if (group.members.some((i) => all[i].printOn)) return made;
+    let best = { made, area: hangingArea(made.bodies) };
+    if (best.area < 20) return made;
+    const turn = (f: number[]) =>
+      f
+        .slice(0, 11)
+        .map((v) => v.toFixed(4))
+        .join(',');
+    const tried = new Set([turn(group.frame)]);
+    const biggest = [...group.members]
+      .sort(
+        (a, b) =>
+          Math.abs(all[b].outline.reduce((s, r) => s + area(r), 0)) -
+          Math.abs(all[a].outline.reduce((s, r) => s + area(r), 0)),
+      )
+      .slice(0, 4);
+    for (const i of biggest)
+      for (const frame of [all[i].matrix, multiply(all[i].matrix, FLIP)]) {
+        if (tried.has(turn(frame))) continue;
+        tried.add(turn(frame));
+        const other = build({ ...group, frame }, g);
+        const a = hangingArea(other.bodies);
+        if (a < best.area * 0.9 - 5) best = { made: other, area: a };
+      }
+    return best.made;
   });
   const moves = packed(
     objects.map((g) => g.box),
     o.gap,
   );
-  return objects.flatMap(({ bodies, zMin }, g) => {
+  return objects.flatMap(({ bodies }, g) => {
     const [dx, dy] = [moves[g][3], moves[g][7]];
     for (const b of bodies)
       for (let k = 0; k < b.positions.length; k += 3) {
         b.positions[k] += dx;
         b.positions[k + 1] += dy;
-        b.positions[k + 2] -= zMin;
       }
     return bodies;
   });

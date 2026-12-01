@@ -643,3 +643,41 @@ hinge([0, 40, 23], [60, 40, 23], -100) {
     ],
   );
 });
+
+test('print = "each" prints every copy apart; $print anywhere in the file names every part and is no setting', async () => {
+  const { parameters } = await import('../dist/index.js');
+  const src = `$thickness = 3;
+part("coaster", print = "each", qty = 3, at = [for (i = [0:2]) [0, 0, 3 * i]]) circle(d = 90);
+part("ring", qty = 3, at = [for (i = [0:2]) [100, 0, 3 * i]]) difference() { circle(d = 40); circle(d = 30); }
+/* [Size] */
+size = 4;
+$print = "set";`;
+  const bodies = meshBodies(render(src), { layout: 'print' });
+  assert.deepEqual(
+    [...new Set(bodies.map((b) => b.instance))].map((i) =>
+      bodies.filter((b) => b.instance === i).map((b) => `${b.name} ${b.copy}`),
+    ),
+    [['coaster 1'], ['coaster 2'], ['coaster 3'], ['ring 1', 'ring 2', 'ring 3']],
+  );
+  assert.equal(bodies.find((b) => b.name === 'ring').object, 'set');
+  assert.deepEqual(
+    parameters(src).parameters.map((p) => p.name),
+    ['$thickness', 'size'],
+  );
+});
+
+test('without print_on, an object that would hang over air lies the way that needs least support', () => {
+  // A table whose first part is a leg: on that leg the other leg would be
+  // a roof, so it lies upside down on its top instead
+  const r = render(`$thickness = 3;
+$print = "table";
+part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([60, 40]);
+part("top", at = [0, 0, 40]) rect([100, 60]);`);
+  const bodies = meshBodies(r, { layout: 'print' });
+  assert.deepEqual(overhangs(bodies), []);
+  const top = bodies.find((b) => b.name === 'top');
+  assert.deepEqual(
+    box(top).map((v) => Math.round(v[2])),
+    [0, 3],
+  );
+});

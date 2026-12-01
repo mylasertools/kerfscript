@@ -72,21 +72,25 @@ the assembly, are two objects. Parts that move as the model opens
 lid of two layers prints as one object beside its box, never shut on it.
 
 An object lies on its first part, on the face away from the rest of it,
-so the tray stands on its bottom however the assembly turns it.
-`print_on = true` on another part lays the object on that part instead,
-on its face away from the rest: a cabinet on its back panel, so its
-shelves stand up and nothing hangs over air, or a sculpture on its base.
-`print_on = "back"` or `"front"` names the face. A stack of parallel
-layers lies on its bigger end: a lid glued over a smaller insert prints
-on the lid.
+so the tray stands on its bottom however the assembly turns it. If it
+would hang over air that way, it is tried on both faces of each of its
+four biggest parts, and lies the way that needs clearly the least
+support. `print_on = true` on a part lays the object on that part
+instead, on its face away from the rest: a cabinet on its back panel, so
+its shelves stand up and nothing hangs over air, or a sculpture on its
+base. `print_on = "back"` or `"front"` names the face. A stack of
+parallel layers lies on its bigger end: a lid glued over a smaller
+insert prints on the lid.
 
 Everything glued on a part of the group comes with it, unless it has a
-print name of its own. `$print = "body"` puts every part made after it,
-or inside the block that sets it, in one group, though a glued part
-still goes with its host; `print = ""` takes a part back out. Set `$print` under `/* [Hidden] */` and before the
-parts, or it shows as a setting and reaches only the parts after it. Keep
-parts that move or come out (a lid, a drawer, a perch, a cover over a
-ball) in groups of their own, or in none, so they print loose.
+print name of its own. `print = "each"` prints every copy of a part as
+an object of its own, as coasters stacked in the assembly to show them,
+and `print = ""` takes a part out of any group. `$print = "body"` at
+the top level of a program puts every part in it in one group, wherever
+the line is, and is never listed as a setting; inside a block it names
+the parts made in it. A glued part still goes with its host. Keep parts
+that move or come out (a lid, a drawer, a perch, a cover over a ball) in
+groups of their own, or in none, so they print loose.
 
 The libraries group what prints as one piece: `box()` its bottom and
 walls ("box"), `enclosure()` its body ("enclosure"), `flex_box()` its

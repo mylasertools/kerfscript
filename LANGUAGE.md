@@ -338,15 +338,19 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     and the parts list says what it is glued to. With as many copies as
     the part it is glued on, one goes on each.
   - `print = "name"`: a print group. Laid out to 3D print (`--print`,
-    `layout: "print"`), the parts with one print name that touch, and move
-    alike as the model opens, are one object, as the assembly joins them: a box's bottom and walls print as
-    one cup, and its lid, in no group, as an object of its own. An object
-    lies on its first part, on the face away from the rest of it, so the
-    cup stands on its bottom however the box is placed. A part glued on
-    another prints with it unless it has a print name of its own.
-    `$print = "name"` gives the name to every part made inside, but a
-    glued part still goes with its host; `print = ""` leaves a part out
-    of any group.
+    `layout: "print"`), the parts with one print name that touch, and
+    move alike as the model opens, are one object, as the assembly joins
+    them: a box's bottom and walls print as one cup, and its lid, in no
+    group, as an object of its own. An object lies on its first part, on
+    the face away from the rest of it, so the cup stands on its bottom
+    however the box is placed; if that would hang over air, it lies on a
+    face of one of its biggest parts that needs clearly less support. A
+    part glued on another prints with it unless it has a print name of
+    its own. `print = "each"` prints every copy of the part as an object
+    of its own, and `print = ""` leaves a part out of any group.
+    `$print = "name"` gives the name to every part made inside it; at the
+    top level of a program it names every part in it, wherever the line
+    is, and is never a setting. A glued part still goes with its host.
   - `print_on = true`: laid out to 3D print, the object this part is in
     lies on it, on its face away from the rest, as a shelf unit on its
     back panel or a stool upside down on its seat. `"back"` or

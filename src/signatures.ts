@@ -628,7 +628,7 @@ export const SIGNATURES: Signature[] = [
       ),
       named(
         'print',
-        'A print group: in the print layout (3MF, STL) the parts with one print name are one object, as the assembly places them; $print sets it for every part inside',
+        'A print group: in the print layout (3MF, STL) the touching parts with one print name are one object, as the assembly places them; "each" prints every copy apart, "" none; $print sets it for every part inside',
       ),
       named(
         'print_on',

@@ -65,7 +65,14 @@ export function overhangs(bodies: Body[], options: OverhangOptions = {}): Overha
   return out.sort((x, y) => y.area - x.area);
 }
 
-function objectOverhang(group: Body[], slope: number): Overhang | null {
+/** How much of one object's bodies hangs over air, in mm², on a grid of
+ * at most `columns` columns: for weighing one way of laying it against
+ * another */
+export function hangingArea(group: Body[], columns = 40_000): number {
+  return objectOverhang(group, 1, columns)?.area ?? 0;
+}
+
+function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Overhang | null {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const b of group)
     for (let i = 0; i < b.positions.length; i += 3) {
@@ -76,7 +83,7 @@ function objectOverhang(group: Body[], slope: number): Overhang | null {
     }
   if (!(x1 > x0 && y1 > y0)) return null;
   // Columns 0.5 mm across, or wider for a big object
-  const r = Math.max(0.5, Math.sqrt(((x1 - x0) * (y1 - y0)) / MAX_COLUMNS));
+  const r = Math.max(0.5, Math.sqrt(((x1 - x0) * (y1 - y0)) / columns));
   const nx = Math.ceil((x1 - x0) / r) + 1;
   const ny = Math.ceil((y1 - y0) / r) + 1;
   // A column's centre, a little off the grid so it misses the edges of

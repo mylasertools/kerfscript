@@ -17,6 +17,11 @@ New:
   `$print` sets the group for every part inside except glued ones, and
   `print = ""` leaves one out. A group's 3MF object is named after it,
   and its bodies carry the name as `object`.
+- `print = "each"` prints every copy of a part as an object of its own.
+  `$print` at the top level of a program names every part in it,
+  wherever the line is, and is never listed as a setting.
+- Without `print_on`, an object that would hang over air lies the way of
+  its biggest parts' faces that needs clearly the least support.
 - The libraries put what prints as one piece in print groups: `box()`
   its bottom and walls, `enclosure()` its body, `flex_box()` its strip
   and bottom and its lid, `drawers()` its carcass (lying on its back) and
