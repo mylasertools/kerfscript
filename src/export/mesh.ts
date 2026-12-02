@@ -17,7 +17,15 @@ import {
 } from '../assembly.js';
 import type { HardwareItem } from '../evaluator.js';
 import type { Light } from '../lights.js';
-import { area, difference, intersection, strokeLines, union, type Poly } from '../geometry.js';
+import {
+  area,
+  difference,
+  intersection,
+  strokeLines,
+  union,
+  type Poly,
+  type Pt,
+} from '../geometry.js';
 import { HARDWARE_COLORS, HARDWARE_KINDS } from '../hardware.js';
 import { rodFrame } from '../bores.js';
 import { triangulate } from './triangulate.js';
@@ -149,7 +157,18 @@ const turned = (ring: Poly, ccw: boolean) => (area(ring) > 0 === ccw ? ring : [.
 
 // Adds a prism over a piece (its outline, then its holes) from z0 to z1 to
 // the body, its points moved by `to`; `flip` when `to` mirrors
-function prism(b: Body, piece: Poly[], z0: number, z1: number, to: Map3, flip: boolean) {
+function prism(
+  b: Body,
+  piece: Poly[],
+  z0: number,
+  z1: number,
+  to: Map3,
+  flip: boolean,
+  // A side that is no wall: the seam between two pieces of one solid
+  seam?: (a: Pt, c: Pt) => boolean,
+  // Given, the walls are kept here by where they stand, not added yet
+  walls?: Map<string, number[][]>,
+) {
   const [outline, ...holes] = piece;
   if (!outline || outline.length < 3) return;
   const rings = [turned(outline, true), ...holes.map((h) => turned(h, false))];
@@ -171,11 +190,108 @@ function prism(b: Body, piece: Poly[], z0: number, z1: number, to: Map3, flip: b
     for (let i = 0; i < ring.length; i++) {
       const a = base + start + i;
       const c = base + start + ((i + 1) % ring.length);
+      if (seam?.(ring[i], ring[(i + 1) % ring.length])) continue;
+      if (walls) {
+        const k = [a, c, c + n, a + n]
+          .map((v) => [0, 1, 2].map((d) => Math.round(b.positions[3 * v + d] * 1e4)).join(','))
+          .sort()
+          .join(' ');
+        walls.set(k, [...(walls.get(k) ?? []), [a, c, c + n, a + n]]);
+        continue;
+      }
       tri(a, c, c + n);
       tri(a, c + n, a + n);
     }
     start += ring.length;
   }
+}
+
+// Prisms over the pieces of one solid, as prism() makes them, joined into
+// one closed surface. The bands a bent part is cut into meet along lines
+// of constant x: where two of them meet there is no wall, and each has the
+// other's corners along the line, so their faces join edge to edge.
+function prisms(
+  b: Body,
+  parts: Poly[][],
+  z0: number,
+  z1: number,
+  to: Map3,
+  flip: boolean,
+  // The pieces are bands of one bent area, to join; not areas apart
+  joined: boolean,
+) {
+  if (parts.length < 2 || !joined) {
+    for (const piece of parts) prism(b, piece, z0, z1, to, flip);
+    return;
+  }
+  const key = (v: number) => Math.round(v * 1e6);
+  const pieces = parts.map(([outline, ...holes]) =>
+    outline ? [turned(outline, true), ...holes.map((h) => turned(h, false))] : [],
+  );
+  // The upright edges on each line of x: material is on the left of an
+  // edge, so one going up bounds a piece on the line's left
+  type Line = { up: [number, number][]; down: [number, number][] };
+  const lines = new Map<number, Line>();
+  for (const piece of pieces)
+    for (const ring of piece)
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const c = ring[(i + 1) % ring.length];
+        if (key(a[0]) !== key(c[0]) || key(a[1]) === key(c[1])) continue;
+        const line = lines.get(key(a[0])) ?? { up: [], down: [] };
+        if (c[1] > a[1]) line.up.push([a[1], c[1]]);
+        else line.down.push([c[1], a[1]]);
+        lines.set(key(a[0]), line);
+      }
+  const breaks = new Map<number, number[]>();
+  for (const [x, line] of lines)
+    if (line.up.length && line.down.length)
+      breaks.set(
+        x,
+        [...new Set([...line.up, ...line.down].flat().map(key))].sort((p, q) => p - q),
+      );
+  // Two walls in one place are the two ends of a strip bent round to meet
+  // itself: no wall either
+  const walls = new Map<string, number[][]>();
+  const close = () => {
+    for (const at of walls.values()) {
+      if (at.length !== 1) continue;
+      const [a, c, d, e] = at[0];
+      if (flip) b.indices.push(a, d, c, a, e, d);
+      else b.indices.push(a, c, d, a, d, e);
+    }
+  };
+  if (!breaks.size) {
+    for (const piece of parts) prism(b, piece, z0, z1, to, flip, undefined, walls);
+    close();
+    return;
+  }
+  const within = (list: [number, number][], y: number) => list.some(([p, q]) => y > p && y < q);
+  const seam = (a: Pt, c: Pt) => {
+    if (key(a[0]) !== key(c[0]) || !breaks.has(key(a[0]))) return false;
+    const line = lines.get(key(a[0]))!;
+    const y = (a[1] + c[1]) / 2;
+    return within(line.up, y) && within(line.down, y);
+  };
+  for (const piece of pieces) {
+    const cut = piece.map((ring) => {
+      const out: Poly = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const c = ring[(i + 1) % ring.length];
+        out.push(a);
+        const ys = key(a[0]) === key(c[0]) ? breaks.get(key(a[0])) : undefined;
+        if (!ys) continue;
+        const [lo, hi] = [Math.min(key(a[1]), key(c[1])), Math.max(key(a[1]), key(c[1]))];
+        const between = ys.filter((y) => y > lo && y < hi);
+        if (c[1] < a[1]) between.reverse();
+        for (const y of between) out.push([a[0], y / 1e6]);
+      }
+      return out;
+    });
+    prism(b, cut, z0, z1, to, flip, seam, walls);
+  }
+  close();
 }
 
 const body = (
@@ -185,6 +301,44 @@ const body = (
   color: string,
   extra: Partial<Body> = {},
 ): Body => ({ name, kind, material, color, positions: [], indices: [], ...extra });
+
+// How far a corner is drawn in where two areas touch at it, in mm
+const PINCH = 0.01;
+
+// Areas that touch at a corner, as the squares of a chessboard, would share
+// an edge there when they are made solid, and no solid is closed with four
+// faces on one edge. Each corner at such a point is drawn in a little, into
+// its own area, so the areas stand apart.
+function unpinch(regions: Poly[]): Poly[] {
+  const key = (p: Pt) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`;
+  const seen = new Map<string, number>();
+  for (const ring of regions) for (const p of ring) seen.set(key(p), (seen.get(key(p)) ?? 0) + 1);
+  let any = false;
+  for (const n of seen.values()) if (n > 1) any = true;
+  if (!any) return regions;
+  return regions.map((ring) => {
+    // The area is on the left of a ring that runs as Clipper leaves it
+    const n = ring.length;
+    return ring.map((p, i): Pt => {
+      if (seen.get(key(p)) === 1) return p;
+      let a = ring[(i + n - 1) % n];
+      let c = ring[(i + 1) % n];
+      // Past any neighbour at the same point
+      for (let k = 2; k < n && key(a) === key(p); k++) a = ring[(i + n - k) % n];
+      for (let k = 2; k < n && key(c) === key(p); k++) c = ring[(i + k) % n];
+      const left = (u: Pt, v: Pt): Pt => {
+        const d = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
+        return [-(v[1] - u[1]) / d, (v[0] - u[0]) / d];
+      };
+      const [n0, n1] = [left(a, p), left(p, c)];
+      let [x, y] = [n0[0] + n1[0], n0[1] + n1[1]];
+      const d = Math.hypot(x, y);
+      if (d < 1e-6) [x, y] = n0;
+      else [x, y] = [x / d, y / d];
+      return [p[0] + PINCH * x, p[1] + PINCH * y];
+    });
+  });
+}
 
 // The marks on one face of a part, by layer: fills as they are, lines as
 // strips `width` wide, all inside the part
@@ -262,7 +416,7 @@ function partBodies(
     clear: !p.paint && isClear(material),
     translucent: !p.paint && isTranslucent(material),
   });
-  for (const piece of meshPieces(outline, bends)) prism(solid, piece, 0, t, to, flip);
+  prisms(solid, meshPieces(unpinch(outline), bends), 0, t, to, flip, !!bends?.length);
   out.push(solid);
   if (o.markHeight > 0)
     for (const m of markAreas(p, panel ?? outline, o.lineWidth, cuts)) {
@@ -279,7 +433,7 @@ function partBodies(
         copy: p.copy,
         instance,
       });
-      for (const piece of meshPieces(m.regions, bends)) prism(mark, piece, z0, z1, to, flip);
+      prisms(mark, meshPieces(unpinch(m.regions), bends), z0, z1, to, flip, !!bends?.length);
       if (mark.indices.length) out.push(mark);
     }
   return out;

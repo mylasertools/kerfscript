@@ -18,6 +18,13 @@ Changes:
   along its edge, and they printed as loose flakes beside the piece.
 - `close(r, sharp = true)` closes gaps and leaves inside corners as
   drawn, where `close()` rounds them to `r`.
+- Every body of a 3D file is a closed solid in three cases where a slicer
+  used to report open edges: a part bent on a living hinge and the marks
+  on it are one surface, not bands with walls between them inside; a
+  strip bent round to meet itself, as the side of `flex_box()`, has no
+  wall where its ends meet; and areas that touch at a corner, as the
+  engraved squares of a chessboard, stand a hundredth of a millimetre
+  apart there.
 - `meshBodies()` and `toModel()` take `hinges`: `false` leaves the cuts
   of living hinges out of any layout, `true` keeps them in the print
   layout. A mark of `result.assembly` that is a living hinge's cuts has

@@ -821,3 +821,59 @@ spin([40, 40, 0], [40, 40, 10]) {
   assert.equal(new Set(bodies.map((b) => b.instance)).size, 3);
   assert.throws(() => render('spin([0, 0, 0], [0, 0, 0]) part("x") rect(5);'), /different points/);
 });
+
+// The edges of a body that are not shared by two triangles facing
+// opposite ways, its corners matched by where they are
+const looseEdges = (b) => {
+  const ids = new Map();
+  const at = [];
+  for (let i = 0; i < b.positions.length; i += 3) {
+    const k = [0, 1, 2].map((a) => Math.round(b.positions[i + a] * 1e4)).join(',');
+    if (!ids.has(k)) ids.set(k, ids.size);
+    at.push(ids.get(k));
+  }
+  const edges = new Map();
+  for (let i = 0; i < b.indices.length; i += 3)
+    for (let a = 0; a < 3; a++) {
+      const p = at[b.indices[i + a]];
+      const q = at[b.indices[i + ((a + 1) % 3)]];
+      if (p === q) continue;
+      const k = p < q ? `${p},${q}` : `${q},${p}`;
+      const e = edges.get(k) ?? [0, 0];
+      e[p < q ? 0 : 1]++;
+      edges.set(k, e);
+    }
+  return [...edges.values()].filter((e) => e[0] !== 1 || e[1] !== 1).length;
+};
+
+test('a bent part and the marks on it are closed solids', () => {
+  const r = render(`use <kerf/hinge>
+$thickness = 3;
+part("strip", at = [0, 0, 0], bend = [[30, 45, 90], [70, 85, -90]]) {
+  difference() {
+    flex_rect([120, 30], [37.5, 77.5], width = 15);
+    translate([37.5, 15]) circle(d = 8);
+    translate([45, 5]) rect([10, 4]);
+  }
+  engrave() translate([20, 8]) rect([70, 6]);
+  score() translate([10, 24]) line([0, 0], [100, 0]);
+}`);
+  for (const options of [
+    { layout: 'print', markHeight: 0.6 },
+    { layout: 'assembled' },
+    { layout: 'print', hinges: true },
+  ])
+    for (const b of meshBodies(r, options)) {
+      assert.ok(b.indices.length > 0, b.name);
+      assert.equal(looseEdges(b), 0, `${b.name} ${JSON.stringify(options)}`);
+    }
+});
+
+test('marks that touch at a corner are closed solids', () => {
+  const r = render(`part("board", at = [0, 0, 0]) {
+  rect([40, 40]);
+  engrave() for (x = [0:3], y = [0:3]) if ((x + y) % 2 == 0) translate([10 * x, 10 * y]) rect([10, 10]);
+}`);
+  for (const b of meshBodies(r, { layout: 'print', markHeight: 0.6 }))
+    assert.equal(looseEdges(b), 0, b.name);
+});

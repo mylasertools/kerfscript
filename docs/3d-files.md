@@ -160,8 +160,9 @@ or a flame, are emissive. Blender and most glTF viewers light the scene
 with them.
 
 Every part and mark is a closed solid: each edge is shared by exactly two
-triangles, facing out. A bent part is the exception: it is built from bands
-across its hinge, which meet inside it.
+triangles, facing out. A bent part is too: its bands across the hinge
+join edge to edge, with no walls inside. Areas that touch at a corner
+stand a hundredth of a millimetre apart there, so each is closed.
 
 ## From JavaScript
 
