@@ -75,6 +75,9 @@ export interface Mark {
   side: 'front' | 'back';
   regions: Poly[];
   lines: Poly[];
+  // The cuts of a living hinge: left out of a part made to print, which
+  // is made in its bent shape
+  hinge?: boolean;
 }
 
 const RAD = Math.PI / 180;

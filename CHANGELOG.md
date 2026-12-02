@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Changes:
+
+- In the print layout (`--print`, `layout: "print"`) a part that bends on
+  a living hinge prints solid, in its bent shape. The cuts of
+  `living_hinge()` and `flex_rect()` are left out of it, since plastic is
+  made bent and needs no hinge; every other hole and cut stays. A bent
+  part on its own, or in a stack, used to lie flat with its hinge cut:
+  it now stands bent on its lower edge, with what is glued on it, as one
+  object. The files for the laser and the other layouts are unchanged.
+- `meshBodies()` and `toModel()` take `hinges`: `false` leaves the cuts
+  of living hinges out of any layout, `true` keeps them in the print
+  layout. A mark of `result.assembly` that is a living hinge's cuts has
+  `hinge: true`.
+
 ## 0.13.0 (2026-12-01)
 
 New:

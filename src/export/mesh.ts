@@ -68,6 +68,9 @@ export interface MeshOptions {
   gap?: number;
   /** How wide a cut inside a part (a living hinge's slits) is opened, in mm */
   slitWidth?: number;
+  /** Whether a living hinge's cuts are opened. Without them a bent part is
+   * solid, as it is printed: true, but false in the "print" layout */
+  hinges?: boolean;
 }
 
 export interface MeshSource {
@@ -219,7 +222,9 @@ function partBodies(
 ): Body[] {
   const t = p.thickness;
   // Cuts inside the part, as a living hinge's slits, go through it
-  const slits = (p.marks ?? []).filter((m) => cuts.has(m.layer) && m.side === 'front');
+  const slits = (p.marks ?? []).filter(
+    (m) => cuts.has(m.layer) && m.side === 'front' && (o.hinges || !m.hinge),
+  );
   const outline = slits.length
     ? difference(
         p.outline,
@@ -495,6 +500,8 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
   const groups: { members: number[]; frame: number[]; bent: boolean; name?: string }[] = [];
   // Upside down, about the part's x
   const FLIP = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1];
+  // On its lower edge: the part's y up
+  const ON_EDGE = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
   // The frame an object lies in: on the face print_on names, or on the
   // part print_on = true picks or `base`, on its face away from the rest;
   // a stack of parallel parts on its bigger end
@@ -563,9 +570,17 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       groups.push({ members, frame: lieOn(members, base, flat), bent: !flat, name });
       continue;
     }
-    // A stack with a bent part is not one flat object: its parts lie apart
-    if (members.length > 1 && members.some((i) => all[i].bends?.length))
-      for (const i of members) groups.push({ members: [i], frame: all[i].matrix, bent: false });
+    // A bent part is made bent, with what is glued on it, standing on its
+    // edge so that its bends rise straight from the bed
+    const curved = members.find((i) => all[i].bends?.length);
+    if (curved !== undefined)
+      groups.push({
+        members,
+        frame: members.some((i) => all[i].printOn)
+          ? lieOn(members, curved, false)
+          : multiply(all[curved].matrix, ON_EDGE),
+        bent: true,
+      });
     else groups.push({ members, frame: lieOn(members, rootOf(members[0]), true), bent: false });
   }
   const EPS = 1e-3;
@@ -721,6 +736,7 @@ export function meshBodies(source: MeshSource, options: MeshOptions = {}): Body[
     hardware: options.hardware ?? true,
     gap: options.gap ?? 5,
     slitWidth: options.slitWidth ?? 0.2,
+    hinges: options.hinges ?? options.layout !== 'print',
   };
   const cuts = new Set(
     (source.layers ?? [{ name: 'cut', mode: 'cut' }])

@@ -8,6 +8,8 @@ import {
   difference,
   emptyShape,
   HIDDEN,
+  HINGE,
+  hingeShape,
   ellipsePoly,
   fragments,
   hull,
@@ -2303,6 +2305,7 @@ export class Evaluator {
           let key = 'cut';
           let first = true;
           for (const [k, l] of layers) {
+            if (k === HINGE) continue;
             if (first && (l.regions.length || l.lines.length)) {
               key = k;
               first = false;
@@ -3487,7 +3490,7 @@ export class Evaluator {
         if (spacing <= 0 || bridge <= 0 || cut <= 0)
           throw new Error('spacing, bridge and cut must be positive');
         this.spend((Math.abs(w) / spacing + 1) * (Math.abs(h) / (cut + bridge) + 2) * 2);
-        return lineShape(livingHinge(w, h, spacing, bridge, cut));
+        return hingeShape(livingHinge(w, h, spacing, bridge, cut));
       },
     };
 

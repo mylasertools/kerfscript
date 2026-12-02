@@ -45,6 +45,8 @@ export interface PartShape {
   stack?: number;
   // Living hinge bends, along the part's x: [x0, x1, angle]
   bends?: Bend[];
+  // The cuts of its living hinges, among the lines of its cut layers
+  hinge?: Poly[];
   // Folds along any line, for card and paper
   folds?: Fold[];
   // Cut into pieces no bigger than this, joined by jigsaw knobs: true for
@@ -124,6 +126,69 @@ export function regionShape(regions: Poly[], layer = 'cut'): Shape {
 
 export function lineShape(lines: Poly[], layer = 'cut'): Shape {
   return { layers: new Map([[layer, { regions: [], lines }]]), parts: [] };
+}
+
+// A living hinge's cuts: on the cut layer, and again on HINGE, so that
+// what is made of the part can tell them from its other cuts
+export function hingeShape(lines: Poly[]): Shape {
+  return {
+    layers: new Map([
+      ['cut', { regions: [], lines }],
+      [HINGE, { regions: [], lines: lines.map((l) => l.map(([x, y]): Pt => [x, y])) }],
+    ]),
+    parts: [],
+  };
+}
+
+// Which of `lines` lie wholly along the lines `on`: every corner and the
+// middle of every stretch within `tol` of one of them. It finds a hinge's
+// cuts again after they are clipped to the part and joined end to end.
+export function linesOn(lines: Poly[], on: Poly[], tol = 1e-3): boolean[] {
+  if (!on.length) return lines.map(() => false);
+  const CELL = 4;
+  const grid = new Map<string, number[]>();
+  const segs: number[] = [];
+  for (const l of on)
+    for (let i = 0; i + 1 < l.length; i++) {
+      const [ax, ay] = l[i];
+      const [bx, by] = l[i + 1];
+      const n = segs.length / 4;
+      segs.push(ax, ay, bx, by);
+      const x0 = Math.floor((Math.min(ax, bx) - tol) / CELL);
+      const x1 = Math.floor((Math.max(ax, bx) + tol) / CELL);
+      const y0 = Math.floor((Math.min(ay, by) - tol) / CELL);
+      const y1 = Math.floor((Math.max(ay, by) + tol) / CELL);
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const k = `${x},${y}`;
+          const cell = grid.get(k);
+          if (cell) cell.push(n);
+          else grid.set(k, [n]);
+        }
+    }
+  const near = (px: number, py: number) => {
+    const cell = grid.get(`${Math.floor(px / CELL)},${Math.floor(py / CELL)}`);
+    if (!cell) return false;
+    for (const n of cell) {
+      const ax = segs[4 * n];
+      const ay = segs[4 * n + 1];
+      const dx = segs[4 * n + 2] - ax;
+      const dy = segs[4 * n + 3] - ay;
+      const len = dx * dx + dy * dy;
+      const u = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
+      if (Math.hypot(px - ax - u * dx, py - ay - u * dy) <= tol) return true;
+    }
+    return false;
+  };
+  return lines.map((l) => {
+    if (l.length < 2) return false;
+    for (let i = 0; i < l.length; i++) {
+      if (!near(l[i][0], l[i][1])) return false;
+      if (i + 1 < l.length && !near((l[i][0] + l[i + 1][0]) / 2, (l[i][1] + l[i + 1][1]) / 2))
+        return false;
+    }
+    return true;
+  });
 }
 
 export function isEmpty(s: Shape): boolean {
@@ -659,18 +724,23 @@ export function merge(shapes: Shape[]): Shape {
 
 // The layer of hide(): areas occlude() uses and drops
 export const HIDDEN = '\u0000hidden';
+// The layer living_hinge() repeats its cuts on: never drawn or cut
+export const HINGE = '\u0000hinge';
 
 // Everything on one layer, except hide()'s areas, which stay hidden
 function allOn(layers: Map<string, Layer>, layer: string): Map<string, Layer> {
   const all: Layer = { regions: [], lines: [] };
   for (const [k, l] of layers) {
-    if (k === HIDDEN) continue;
+    if (k === HIDDEN || k === HINGE) continue;
     for (const p of l.regions) all.regions.push(p);
     for (const p of l.lines) all.lines.push(p);
   }
   const out = new Map([[layer, all]]);
   const hidden = layers.get(HIDDEN);
   if (hidden && layer !== HIDDEN) out.set(HIDDEN, hidden);
+  // A hinge moved to another layer is scored or engraved, not cut
+  const hinge = layers.get(HINGE);
+  if (hinge && layer === 'cut') out.set(HINGE, hinge);
   return out;
 }
 

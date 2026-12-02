@@ -408,19 +408,88 @@ part("Post", stack = 3, at = [100, 0, 0]) { rect([10, 10]); engrave() translate(
   assert.equal((model.match(/<item /g) ?? []).length, 2);
 });
 
-test('the print layout lays a bent part apart from its stack, and a model with nothing placed flat', () => {
+test('the print layout makes a bent part bent, with what is glued on it, and a model with nothing placed flat', () => {
   const bent = render(`
 part("strip", at = [0, 0, 0], bend = [20, 30, 90]) rect([60, 20]);
 part("badge", glue = "strip", at = [2, 2, 0]) rect([10, 10]);
 `);
   const bodies = meshBodies(bent, { layout: 'print' });
-  assert.equal(new Set(bodies.map((b) => b.instance)).size, 2);
-  for (const b of bodies) assert.equal(box(b)[0][2], 0, b.name);
+  // One object, standing on the strip's edge: 20 mm tall, and bent, so
+  // shorter than the strip's 60 mm
+  assert.equal(new Set(bodies.map((b) => b.instance)).size, 1);
+  const strip = box(bodies.find((b) => b.name === 'strip'));
+  assert.equal(strip[0][2], 0);
+  assert.equal(Math.round(strip[1][2]), 20);
+  assert.ok(strip[1][0] - strip[0][0] < 45 && strip[1][1] - strip[0][1] < 45);
+  // The badge is on the strip's face still
+  const badge = box(bodies.find((b) => b.name === 'badge'));
+  assert.ok(badge[0][2] >= 2 - 1e-6 && badge[1][2] <= 12 + 1e-6);
   const loose = render('part("a") rect(10); part("b") rect(20);');
   assert.deepEqual(
     meshBodies(loose, { layout: 'print' }).map(box),
     meshBodies(loose, { layout: 'flat' }).map(box),
   );
+});
+
+test('the print layout leaves a living hinge uncut, and keeps every other cut', () => {
+  const src = (hinge) => `use <kerf/hinge>
+$thickness = 3;
+part("strip", at = [0, 0, 0], bend = [[30, 45, 90]]) {
+  difference() {
+    ${hinge ? 'flex_rect([80, 30], [37.5], width = 15)' : 'rect([80, 30])'};
+    translate([10, 15]) circle(d = 6);
+  }
+  translate([65, 5]) line([0, 0], [0, 12]);
+}`;
+  const cut = render(src(true));
+  const plain = render(src(false));
+  // The hinge's cuts are told from the line beside them
+  const marks = cut.assembly[0].marks.filter((m) => m.side === 'front');
+  assert.deepEqual(
+    marks.map((m) => [m.layer, !!m.hinge, m.lines.length > 1]),
+    [
+      ['cut', false, false],
+      ['cut', true, true],
+    ],
+  );
+  const size = (bodies) => bodies.reduce((n, b) => n + b.indices.length, 0);
+  // Printed, it is the part without a hinge, bent the same
+  const printed = meshBodies(cut, { layout: 'print' });
+  assert.deepEqual(printed[0].positions, meshBodies(plain, { layout: 'print' })[0].positions);
+  // The line is still cut: without it the part is simpler
+  const solid = render(src(false).replace(/translate\(\[65.*\n/, ''));
+  assert.ok(size(printed) > size(meshBodies(solid, { layout: 'print' })));
+  // Asked for, the hinge is cut; in the other layouts it always is
+  assert.ok(size(meshBodies(cut, { layout: 'print', hinges: true })) > size(printed));
+  assert.ok(
+    size(meshBodies(cut, { layout: 'assembled' })) >
+      size(meshBodies(plain, { layout: 'assembled' })),
+  );
+  assert.ok(
+    size(meshBodies(cut, { layout: 'flat' })) > size(meshBodies(plain, { layout: 'flat' })),
+  );
+  // The laser's file is as it was: the hinge on the cut layer, and no other
+  for (const sheet of cut.sheets)
+    for (const item of sheet.items) assert.deepEqual([...item.layers.keys()], ['cut']);
+  assert.ok(cut.sheets[0].items[0].layers.get('cut').lines.length > 10);
+  assert.deepEqual(cut.warnings, []);
+});
+
+test('a hinge with nothing placed prints uncut, and a scored hinge is no hinge', () => {
+  const loose = render('rect([60, 30]); translate([20, 0]) living_hinge([20, 30]);');
+  const solid = render('rect([60, 30]);');
+  assert.deepEqual(
+    meshBodies(loose, { layout: 'print' })[0].positions,
+    meshBodies(solid, { layout: 'print' })[0].positions,
+  );
+  const scored = render(
+    'part("a", at = [0, 0, 0]) { rect([60, 30]); translate([20, 0]) score() living_hinge([20, 30]); }',
+  );
+  assert.ok(scored.assembly[0].marks.every((m) => !m.hinge && m.layer === 'score'));
+  const kept = render(
+    'part("a", at = [0, 0, 0]) { rect([60, 30]); translate([20, 0]) cut() living_hinge([20, 30]); }',
+  );
+  assert.ok(kept.assembly[0].marks.every((m) => m.hinge));
 });
 
 test('print = "name" makes the parts one print object: a box stands as one cup, its lid apart', () => {
