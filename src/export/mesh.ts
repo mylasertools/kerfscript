@@ -21,6 +21,7 @@ import {
   area,
   difference,
   intersection,
+  offset,
   strokeLines,
   union,
   type Poly,
@@ -155,6 +156,28 @@ const det3 = (m: number[]) =>
 // hole)
 const turned = (ring: Poly, ccw: boolean) => (area(ring) > 0 === ccw ? ring : [...ring].reverse());
 
+// Walls by the places of their four corners, and what numbers the places
+type Walls = Map<string, number[][]> & { place: (x: number, y: number, z: number) => number };
+
+// Numbers points, giving two within a thousandth of a millimetre one number
+function places(): (x: number, y: number, z: number) => number {
+  const TOL = 1e-3;
+  const cells = new Map<string, number[]>();
+  const at: number[] = [];
+  return (x, y, z) => {
+    const [i, j, k] = [x, y, z].map((v) => Math.floor(v / TOL));
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let c = j - 1; c <= j + 1; c++)
+        for (let d = k - 1; d <= k + 1; d++)
+          for (const n of cells.get(`${a},${c},${d}`) ?? [])
+            if (Math.hypot(at[3 * n] - x, at[3 * n + 1] - y, at[3 * n + 2] - z) <= TOL) return n;
+    const n = at.length / 3;
+    at.push(x, y, z);
+    cells.set(`${i},${j},${k}`, [...(cells.get(`${i},${j},${k}`) ?? []), n]);
+    return n;
+  };
+}
+
 // Adds a prism over a piece (its outline, then its holes) from z0 to z1 to
 // the body, its points moved by `to`; `flip` when `to` mirrors
 function prism(
@@ -167,7 +190,7 @@ function prism(
   // A side that is no wall: the seam between two pieces of one solid
   seam?: (a: Pt, c: Pt) => boolean,
   // Given, the walls are kept here by where they stand, not added yet
-  walls?: Map<string, number[][]>,
+  walls?: Walls,
 ) {
   const [outline, ...holes] = piece;
   if (!outline || outline.length < 3) return;
@@ -193,8 +216,10 @@ function prism(
       if (seam?.(ring[i], ring[(i + 1) % ring.length])) continue;
       if (walls) {
         const k = [a, c, c + n, a + n]
-          .map((v) => [0, 1, 2].map((d) => Math.round(b.positions[3 * v + d] * 1e4)).join(','))
-          .sort()
+          .map((v) =>
+            walls.place(b.positions[3 * v], b.positions[3 * v + 1], b.positions[3 * v + 2]),
+          )
+          .sort((p, q) => p - q)
           .join(' ');
         walls.set(k, [...(walls.get(k) ?? []), [a, c, c + n, a + n]]);
         continue;
@@ -252,9 +277,21 @@ function prisms(
       );
   // Two walls in one place are the two ends of a strip bent round to meet
   // itself: no wall either
-  const walls = new Map<string, number[][]>();
+  const walls: Walls = Object.assign(new Map<string, number[][]>(), { place: places() });
   const close = () => {
     for (const at of walls.values()) {
+      // The second of two takes the first's corners, so the faces round
+      // them meet to the last digit
+      if (at.length === 2)
+        for (const v of at[1]) {
+          const near = at[0].reduce((best, w) =>
+            Math.hypot(...[0, 1, 2].map((d) => b.positions[3 * w + d] - b.positions[3 * v + d])) <
+            Math.hypot(...[0, 1, 2].map((d) => b.positions[3 * best + d] - b.positions[3 * v + d]))
+              ? w
+              : best,
+          );
+          for (const d of [0, 1, 2]) b.positions[3 * v + d] = b.positions[3 * near + d];
+        }
       if (at.length !== 1) continue;
       const [a, c, d, e] = at[0];
       if (flip) b.indices.push(a, d, c, a, e, d);
@@ -304,28 +341,64 @@ const body = (
 
 // How far a corner is drawn in where two areas touch at it, in mm
 const PINCH = 0.01;
+// Half the width of the thinnest strip of an area that is made solid, in mm
+const SLIVER = 0.002;
 
-// Areas that touch at a corner, as the squares of a chessboard, would share
-// an edge there when they are made solid, and no solid is closed with four
-// faces on one edge. Each corner at such a point is drawn in a little, into
-// its own area, so the areas stand apart.
-function unpinch(regions: Poly[]): Poly[] {
+// Areas made ready to be solids whose every edge has two faces. Areas that
+// touch at a corner, as the squares of a chessboard, would share an edge
+// there, with four. Each corner at such a point is drawn in a little: an
+// outline's into its area, so two areas stand apart, and a hole's into the
+// hole, so the material between two holes, or a hole and the edge, joins.
+function unpinch(drawn: Poly[]): Poly[] {
+  // Without what is narrower than twice SLIVER, then on a grid of a
+  // thousandth of a millimetre, and joined again: the files hold a tenth of
+  // that, and areas or corners closer than they hold would fall on each
+  // other there, leaving edges with no face or four
+  const joined = union(
+    offset(offset(drawn, -SLIVER, 'miter'), SLIVER, 'miter').map((ring) =>
+      ring.map(([x, y]): Pt => [Math.round(x * 1e3) / 1e3, Math.round(y * 1e3) / 1e3]),
+    ),
+  );
   const key = (p: Pt) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`;
-  const seen = new Map<string, number>();
-  for (const ring of regions) for (const p of ring) seen.set(key(p), (seen.get(key(p)) ?? 0) + 1);
+  // Without the corners on a straight run, so that two ends of a strip
+  // that meet when it is bent are cut alike
+  const regions = joined
+    .map((ring) =>
+      ring.filter((p, i) => {
+        const a = ring[(i + ring.length - 1) % ring.length];
+        const c = ring[(i + 1) % ring.length];
+        const cross = (p[0] - a[0]) * (c[1] - p[1]) - (p[1] - a[1]) * (c[0] - p[0]);
+        const along = (p[0] - a[0]) * (c[0] - p[0]) + (p[1] - a[1]) * (c[1] - p[1]);
+        return !(Math.abs(cross) < 1e-9 && along > 0);
+      }),
+    )
+    .filter((ring) => ring.length >= 3);
+  // Which rings pass each point: outlines and holes
+  const seen = new Map<string, { outlines: number; holes: number }>();
+  const hole = regions.map((ring) => area(ring) < 0);
+  regions.forEach((ring, r) => {
+    for (const p of ring) {
+      const at = seen.get(key(p)) ?? { outlines: 0, holes: 0 };
+      if (hole[r]) at.holes++;
+      else at.outlines++;
+      seen.set(key(p), at);
+    }
+  });
   let any = false;
-  for (const n of seen.values()) if (n > 1) any = true;
+  for (const at of seen.values()) if (at.outlines + at.holes > 1) any = true;
   if (!any) return regions;
-  return regions.map((ring) => {
-    // The area is on the left of a ring that runs as Clipper leaves it
+  return regions.map((ring, r) => {
     const n = ring.length;
     return ring.map((p, i): Pt => {
-      if (seen.get(key(p)) === 1) return p;
+      const at = seen.get(key(p))!;
+      // Where a hole meets an outline the hole gives way, and the outline stays
+      if (at.outlines + at.holes === 1 || (!hole[r] && at.holes > 0)) return p;
       let a = ring[(i + n - 1) % n];
       let c = ring[(i + 1) % n];
       // Past any neighbour at the same point
       for (let k = 2; k < n && key(a) === key(p); k++) a = ring[(i + n - k) % n];
       for (let k = 2; k < n && key(c) === key(p); k++) c = ring[(i + k) % n];
+      // The material is on the left of a ring, the hole on a hole's right
       const left = (u: Pt, v: Pt): Pt => {
         const d = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
         return [-(v[1] - u[1]) / d, (v[0] - u[0]) / d];
@@ -335,7 +408,8 @@ function unpinch(regions: Poly[]): Poly[] {
       const d = Math.hypot(x, y);
       if (d < 1e-6) [x, y] = n0;
       else [x, y] = [x / d, y / d];
-      return [p[0] + PINCH * x, p[1] + PINCH * y];
+      const way = hole[r] ? -PINCH : PINCH;
+      return [p[0] + way * x, p[1] + way * y];
     });
   });
 }

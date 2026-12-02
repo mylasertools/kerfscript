@@ -851,7 +851,10 @@ export function meshPieces(regions: Poly[], bends?: Bend[], step = 2): Poly[][] 
     const n = Math.max(1, Math.ceil((b - a) / width));
     for (let i = 0; i <= n; i++) cuts.push(a + ((b - a) * i) / n);
   }
-  const xs = [-BIG, ...cuts.sort((a, b) => a - b), BIG];
+  // No cut at the very edge of the material: the band beyond it would be
+  // a sliver, or nothing
+  const inside = cuts.filter((x) => x > lo + 1e-3 && x < hi - 1e-3);
+  const xs = [-BIG, ...inside.sort((a, b) => a - b), BIG];
   const out: Poly[][] = [];
   for (let i = 0; i < xs.length - 1; i++) {
     if (!(xs[i + 1] > xs[i])) continue;

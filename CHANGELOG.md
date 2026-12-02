@@ -24,7 +24,9 @@ Changes:
   strip bent round to meet itself, as the side of `flex_box()`, has no
   wall where its ends meet; and areas that touch at a corner, as the
   engraved squares of a chessboard, stand a hundredth of a millimetre
-  apart there.
+  apart there. Strips of an area thinner than 0.004 mm, and gaps
+  narrower than the files can hold, are left out of the solids, since
+  they came out as faces with no thickness.
 - `meshBodies()` and `toModel()` take `hinges`: `false` leaves the cuts
   of living hinges out of any layout, `true` keeps them in the print
   layout. A mark of `result.assembly` that is a living hinge's cuts has
