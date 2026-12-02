@@ -27,6 +27,11 @@ Changes:
   apart there. Strips of an area thinner than 0.004 mm, and gaps
   narrower than the files can hold, are left out of the solids, since
   they came out as faces with no thickness.
+- Each part and mark body of `meshBodies()` has `matrix`: where its part
+  lies in the layout, as a 4 x 4 matrix from the part's own coordinates
+  to the body's, row by row as the assembly's. With it a program can
+  place a part's outline itself in the print or flat layout, without the
+  triangles. A part bent on a living hinge has none.
 - `meshBodies()` and `toModel()` take `hinges`: `false` leaves the cuts
   of living hinges out of any layout, `true` keeps them in the print
   layout. A mark of `result.assembly` that is a living hinge's cuts has

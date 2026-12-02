@@ -877,3 +877,58 @@ test('marks that touch at a corner are closed solids', () => {
   for (const b of meshBodies(r, { layout: 'print', markHeight: 0.6 }))
     assert.equal(looseEdges(b), 0, b.name);
 });
+
+test('a part or mark body has the matrix that lays its part where the body is', () => {
+  const r = render(`use <kerf/box>
+$thickness = 3;
+box([60, 40, 30], lid = true);
+part("tag", at = [80, 0, 0], rotate = [90, 0, 30]) {
+  rect([20, 12]);
+  engrave() translate([4, 4]) rect([6, 4]);
+}
+part("strip", at = [0, 60, 0], bend = [[20, 30, 90]]) rect([60, 10]);
+part("loose") circle(d = 9);`);
+  for (const layout of ['print', 'flat', 'assembled']) {
+    const bodies = meshBodies(r, { layout, markHeight: 0.6 });
+    const parts = bodies.filter((b) => b.kind === 'part');
+    assert.ok(parts.length >= 7, layout);
+    for (const b of bodies) {
+      if (b.kind === 'hardware') continue;
+      const bent = b.part === 'strip' && layout !== 'flat';
+      assert.equal(!!b.matrix, !bent, `${layout} ${b.name}`);
+      if (!b.matrix || b.kind !== 'part') continue;
+      // The part's outline, at its back and its front, moved by the matrix,
+      // has the box the body has
+      const source =
+        r.assembly.find((p) => p.name === b.part) ?? r.flat.find((p) => p.name === b.part);
+      const m = b.matrix;
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const ring of source.outline)
+        for (const [x, y] of ring)
+          for (const z of [0, source.thickness])
+            for (const k of [0, 1, 2]) {
+              const v = m[4 * k] * x + m[4 * k + 1] * y + m[4 * k + 2] * z + m[4 * k + 3];
+              lo[k] = Math.min(lo[k], v);
+              hi[k] = Math.max(hi[k], v);
+            }
+      const [b0, b1] = box(b);
+      for (const k of [0, 1, 2]) {
+        assert.ok(
+          Math.abs(lo[k] - b0[k]) < 0.02,
+          `${layout} ${b.name} low ${k}: ${lo[k]} ${b0[k]}`,
+        );
+        assert.ok(
+          Math.abs(hi[k] - b1[k]) < 0.02,
+          `${layout} ${b.name} high ${k}: ${hi[k]} ${b1[k]}`,
+        );
+      }
+    }
+    // A mark has its part's matrix
+    const mark = bodies.find((b) => b.kind === 'mark');
+    assert.deepEqual(
+      mark.matrix,
+      bodies.find((b) => b.kind === 'part' && b.part === mark.part).matrix,
+    );
+  }
+});

@@ -179,6 +179,10 @@ triangles in millimetres) for a viewer of your own, and `toGlb()`, `to3mf()`
 and `toStl()` write them. The options are `layout` (`"assembled"`,
 `"flat"` or `"print"`), `markHeight`, `lineWidth`, `slitWidth`, `hinges`
 (`false` leaves the cuts of living hinges out, as the print layout does),
-`hardware` and `gap`. `overhangs(bodies)` lists the objects of the print layout that
+`hardware` and `gap`. A part or mark body has `matrix`, the 4 x 4 matrix
+(row by row, as `result.assembly` has it) that takes its part's own
+coordinates, the outline in x and y and z from 0 at the back to the
+thickness, to where the body lies in the layout; a part bent on a living
+hinge has none. `overhangs(bodies)` lists the objects of the print layout that
 hang over air.
 See the [JavaScript API](javascript.md).

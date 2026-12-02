@@ -44,6 +44,11 @@ export interface Body {
   /** In the print layout, the print group (print = "body") it is part
    * of: the name of the object it prints in */
   object?: string;
+  /** Where a part or mark body lies in the layout: a 4 x 4 matrix, row by
+   * row as the assembly's, from the part's own coordinates (its outline in
+   * x and y, z from 0 at its back to its thickness) to the body's. A part
+   * bent on a living hinge has none: no one matrix places it */
+  matrix?: number[];
   /** The material, as $material or a hardware kind, or the mark's layer */
   material: string;
   /** #rrggbb */
@@ -489,6 +494,7 @@ function partBodies(
     instance,
     clear: !p.paint && isClear(material),
     translucent: !p.paint && isTranslucent(material),
+    ...(!bends?.length && { matrix: [...matrix] }),
   });
   prisms(solid, meshPieces(unpinch(outline), bends), 0, t, to, flip, !!bends?.length);
   out.push(solid);
@@ -506,6 +512,7 @@ function partBodies(
         part: p.name,
         copy: p.copy,
         instance,
+        ...(!bends?.length && { matrix: [...matrix] }),
       });
       prisms(mark, meshPieces(unpinch(m.regions), bends), z0, z1, to, flip, !!bends?.length);
       if (mark.indices.length) out.push(mark);
@@ -894,7 +901,10 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
         x1 = Math.max(x1, b.positions[k]);
         y1 = Math.max(y1, b.positions[k + 1]);
       }
-    for (const b of bodies) for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
+    for (const b of bodies) {
+      for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
+      if (b.matrix) b.matrix[11] -= zMin;
+    }
     return { bodies, box: [x0, y0, x1, y1] };
   };
   // Without print_on, an object that would hang over air lies on whichever
@@ -946,11 +956,16 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
   );
   return objects.flatMap(({ bodies }, g) => {
     const [dx, dy] = [moves[g][3], moves[g][7]];
-    for (const b of bodies)
+    for (const b of bodies) {
       for (let k = 0; k < b.positions.length; k += 3) {
         b.positions[k] += dx;
         b.positions[k + 1] += dy;
       }
+      if (b.matrix) {
+        b.matrix[3] += dx;
+        b.matrix[7] += dy;
+      }
+    }
     return bodies;
   });
 }
