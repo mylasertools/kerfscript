@@ -147,3 +147,58 @@ part("Stencil") join_islands(1.5) difference() { translate([-3, -4]) square([60,
   assert.equal(sym('').pieces, 2);
   assert.equal(sym(', solid = true, bridge = 2').pieces, 1);
 });
+
+test('a solid symbol engraves its detail, not the rounding of its outline', () => {
+  const marks = (name) =>
+    render(
+      `use <kerf/symbols> part("s", at = [0, 0, 0]) symbol("${name}", 16, solid = true, bridge = 1.6);`,
+    ).assembly[0].marks ?? [];
+  // A plain silhouette has nothing to engrave, however many inside
+  // corners its outline has
+  for (const name of ['pine-tree-nature-tree-christmas', 'snowman', 'star', 'heart'])
+    assert.deepEqual(marks(name), [], name);
+  // A stocking's cuff is a hole in the drawing: engraved whole, as one
+  // rectangle with square corners
+  const [cuff] = marks('stocking');
+  assert.equal(cuff.layer, 'engrave');
+  assert.equal(cuff.regions.length, 1);
+  const xs = cuff.regions[0].map((p) => p[0]);
+  const ys = cuff.regions[0].map((p) => p[1]);
+  const box = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+  const area = Math.abs(
+    cuff.regions[0].reduce((s, p, i, r) => {
+      const q = r[(i + 1) % r.length];
+      return s + (p[0] * q[1] - q[0] * p[1]) / 2;
+    }, 0),
+  );
+  assert.ok(area > 0.97 * box, `${area} of ${box}`);
+});
+
+test('close(sharp = true) closes a gap and keeps inside corners square', () => {
+  const area = (o, bar = '') => {
+    const r = render(`close(1${o}) { rect([20, 10]); translate([0, 10]) rect([10, 10]); ${bar} }`);
+    if (r.parts[0].pieces !== 1) return -1;
+    return Math.abs(
+      r.flat[0].outline.reduce(
+        (sum, ring) =>
+          sum +
+          ring.reduce((t, p, i) => {
+            const q = ring[(i + 1) % ring.length];
+            return t + (p[0] * q[1] - q[0] * p[1]) / 2;
+          }, 0),
+        0,
+      ),
+    );
+  };
+  // An L of 300 mm²: sharp leaves it as it is, round fills its inside
+  // corner with a fillet of r = 1
+  assert.ok(Math.abs(area(', sharp = true') - 300) < 0.01);
+  assert.ok(Math.abs(area('') - 300 - (1 - Math.PI / 4)) < 0.01);
+  // A bar of 50 across a 1 mm gap of 10: joined either way, the gap filled
+  // but for a nick at each end
+  const bar = 'translate([21, 0]) rect([5, 10]);';
+  for (const o of ['', ', sharp = true']) {
+    const a = area(o, bar);
+    assert.ok(a > 359.4 && a < 361, `${o} ${a}`);
+  }
+});

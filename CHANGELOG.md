@@ -11,6 +11,13 @@ Changes:
   part on its own, or in a stack, used to lie flat with its hinge cut:
   it now stands bent on its lower edge, with what is glued on it, as one
   object. The files for the laser and the other layouts are unchanged.
+- `symbol(solid = true)` engraves only the drawing's detail: its holes,
+  the gaps it closes and its bridges. It used to engrave thin slivers in
+  every inside corner of the outline too, where closing rounds the
+  corner, so a plain silhouette such as a tree came out with specks
+  along its edge, and they printed as loose flakes beside the piece.
+- `close(r, sharp = true)` closes gaps and leaves inside corners as
+  drawn, where `close()` rounds them to `r`.
 - `meshBodies()` and `toModel()` take `hinges`: `false` leaves the cuts
   of living hinges out of any layout, `true` keeps them in the print
   layout. A mark of `result.assembly` that is a living hinge's cuts has

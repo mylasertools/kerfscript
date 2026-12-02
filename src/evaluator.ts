@@ -2799,8 +2799,13 @@ export class Evaluator {
       // Closes gaps and notches narrower than 2 r, keeping the outline
       close: (c) => {
         const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'close', 'r');
+        // sharp = true: shrunk back with mitred corners, so an inside
+        // corner stays as drawn where it would be rounded to r
+        const sharp = truthy(this.arg(c.args, 'sharp', 1, false));
         return mapLayers(c.children(), (l) => ({
-          regions: offset(offset(l.regions, r, 'round'), -r, 'round'),
+          regions: sharp
+            ? offset(offset(l.regions, r, 'round'), -r, 'miter', 0.01, 8)
+            : offset(offset(l.regions, r, 'round'), -r, 'round'),
           lines: l.lines,
         }));
       },

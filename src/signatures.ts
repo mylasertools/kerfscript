@@ -475,7 +475,10 @@ export const SIGNATURES: Signature[] = [
   {
     name: 'close',
     kind: 'module',
-    params: [p('r', 'Close gaps and notches narrower than twice this', '0.5')],
+    params: [
+      p('r', 'Close gaps and notches narrower than twice this', '0.5'),
+      p('sharp', 'Leave inside corners as drawn, where closing rounds them to r', 'false'),
+    ],
     children: true,
     section: 'Combining',
     doc: 'Close narrow gaps between and in the areas of the children',

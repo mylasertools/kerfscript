@@ -491,18 +491,20 @@ export function offset(
   delta: number,
   join: 'round' | 'miter' | 'square' = 'round',
   arcTolerance = 0.01,
+  // How far a mitred corner may reach, in deltas, before it is cut square
+  miterLimit = 2,
 ): Poly[] {
   if (!regions.length) return [];
   if (delta === 0) return union(regions);
   const jt =
     join === 'round' ? JoinType.Round : join === 'square' ? JoinType.Square : JoinType.Miter;
-  return reuse(fingerprint(`o${jt}:${delta}:${arcTolerance}`, regions), () => {
+  return reuse(fingerprint(`o${jt}:${delta}:${arcTolerance}:${miterLimit}`, regions), () => {
     const out = inflatePaths(
       rings(union(regions)),
       delta * SCALE,
       jt,
       EndType.Polygon,
-      2,
+      miterLimit,
       arcTolerance * SCALE,
     );
     return from64(out).filter((p) => p.length >= 3);
