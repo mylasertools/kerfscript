@@ -8,6 +8,8 @@ import {
   difference,
   emptyShape,
   HIDDEN,
+  HINGE,
+  hingeShape,
   ellipsePoly,
   fragments,
   hull,
@@ -2303,6 +2305,7 @@ export class Evaluator {
           let key = 'cut';
           let first = true;
           for (const [k, l] of layers) {
+            if (k === HINGE) continue;
             if (first && (l.regions.length || l.lines.length)) {
               key = k;
               first = false;
@@ -2796,8 +2799,13 @@ export class Evaluator {
       // Closes gaps and notches narrower than 2 r, keeping the outline
       close: (c) => {
         const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'close', 'r');
+        // sharp = true: shrunk back with mitred corners, so an inside
+        // corner stays as drawn where it would be rounded to r
+        const sharp = truthy(this.arg(c.args, 'sharp', 1, false));
         return mapLayers(c.children(), (l) => ({
-          regions: offset(offset(l.regions, r, 'round'), -r, 'round'),
+          regions: sharp
+            ? offset(offset(l.regions, r, 'round'), -r, 'miter', 0.01, 8)
+            : offset(offset(l.regions, r, 'round'), -r, 'round'),
           lines: l.lines,
         }));
       },
@@ -3487,7 +3495,7 @@ export class Evaluator {
         if (spacing <= 0 || bridge <= 0 || cut <= 0)
           throw new Error('spacing, bridge and cut must be positive');
         this.spend((Math.abs(w) / spacing + 1) * (Math.abs(h) / (cut + bridge) + 2) * 2);
-        return lineShape(livingHinge(w, h, spacing, bridge, cut));
+        return hingeShape(livingHinge(w, h, spacing, bridge, cut));
       },
     };
 

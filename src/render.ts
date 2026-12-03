@@ -1,6 +1,6 @@
 // Copyright (c) 2026 MyLaserTools. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-MyLaserTools-Commercial
 
-import { HIDDEN } from './geometry.js';
+import { HIDDEN, HINGE, linesOn } from './geometry.js';
 import { joinLines } from './plot.js';
 import {
   bendRuns,
@@ -219,13 +219,25 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
   const defs = res.layers;
   const mode = (k: string) => defs.get(k)?.mode ?? 'line';
 
-  const parts: PartShape[] = [...res.shape.parts];
-  const free = [...res.shape.layers.values()].some((l) => l.regions.length || l.lines.length);
+  // living_hinge()'s own layer is no layer to cut: its lines say which of
+  // the part's cuts are a hinge's
+  const untagged = (p: PartShape): PartShape => {
+    const tag = p.layers.get(HINGE);
+    if (!tag) return p;
+    const layers = new Map(p.layers);
+    layers.delete(HINGE);
+    const hinge = tag.lines.filter((l) => l.length >= 2);
+    return { ...p, layers, ...(hinge.length && { hinge }) };
+  };
+  const parts: PartShape[] = res.shape.parts.map(untagged);
+  const freeLayers = untagged({ layers: res.shape.layers } as PartShape);
+  const free = [...freeLayers.layers.values()].some((l) => l.regions.length || l.lines.length);
   if (free)
     parts.unshift({
       name: 'part',
       qty: 1,
-      layers: res.shape.layers,
+      layers: freeLayers.layers,
+      ...(freeLayers.hinge && { hinge: freeLayers.hinge }),
       thickness: g('$thickness') === undefined ? 3 : toNumber(g('$thickness')),
       kerf: g('$kerf') === undefined ? 0 : toNumber(g('$kerf')),
       material: toText(g('$material') ?? 'material'),
@@ -483,16 +495,23 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
       for (const [k, l] of layers) {
         const def = defs.get(k);
         // Cuts inside the part, as a living hinge's, show on both faces
-        if (def?.mode === 'cut' && l.lines.length)
-          for (const side of ['front', 'back'] as const)
-            marks.push({
-              layer: k,
-              mode: 'line',
-              color: '#000000',
-              side,
-              regions: [],
-              lines: l.lines,
-            });
+        if (def?.mode === 'cut' && l.lines.length) {
+          const hinge = p.hinge ? linesOn(l.lines, p.hinge) : [];
+          for (const of of [false, true]) {
+            const lines = l.lines.filter((_, i) => !!hinge[i] === of);
+            if (!lines.length) continue;
+            for (const side of ['front', 'back'] as const)
+              marks.push({
+                layer: k,
+                mode: 'line',
+                color: '#000000',
+                side,
+                regions: [],
+                lines,
+                ...(of && { hinge: true }),
+              });
+          }
+        }
         if (!def || (def.mode !== 'fill' && def.mode !== 'line')) continue;
         marks.push({
           layer: k,

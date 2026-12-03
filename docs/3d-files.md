@@ -132,8 +132,14 @@ of objects and the ones that need supports, so you can see what prints as
 one piece before you download.
 
 Each layer takes its colour from its material: a colour in the name
-(`material = "green"`, `"#cc3333 card"`) or a wood or sheet it names. A
-stack with a part bent on a living hinge is laid out part by part, flat.
+(`material = "green"`, `"#cc3333 card"`) or a wood or sheet it names.
+
+A part that bends on a living hinge prints in its bent shape, and solid:
+plastic is made bent, so the cuts of `living_hinge()` and `flex_rect()`
+are left out of it, and every other hole and cut stays. On its own, or
+with what is glued on it, it stands on its lower edge, so its bends rise
+straight from the bed; `print_on` lays it another way. The files for the
+laser, and the assembled and flat layouts, have the hinge cut as before.
 
 ## Formats
 
@@ -154,8 +160,9 @@ or a flame, are emissive. Blender and most glTF viewers light the scene
 with them.
 
 Every part and mark is a closed solid: each edge is shared by exactly two
-triangles, facing out. A bent part is the exception: it is built from bands
-across its hinge, which meet inside it.
+triangles, facing out. A bent part is too: its bands across the hinge
+join edge to edge, with no walls inside. Areas that touch at a corner
+stand a hundredth of a millimetre apart there, so each is closed.
 
 ## From JavaScript
 
@@ -170,7 +177,12 @@ const print = toModel(result, '3mf', { layout: 'print', markHeight: 0.6 });
 `meshBodies(result, options)` gives the bodies themselves (positions and
 triangles in millimetres) for a viewer of your own, and `toGlb()`, `to3mf()`
 and `toStl()` write them. The options are `layout` (`"assembled"`,
-`"flat"` or `"print"`), `markHeight`, `lineWidth`, `slitWidth`, `hardware`
-and `gap`. `overhangs(bodies)` lists the objects of the print layout that
+`"flat"` or `"print"`), `markHeight`, `lineWidth`, `slitWidth`, `hinges`
+(`false` leaves the cuts of living hinges out, as the print layout does),
+`hardware` and `gap`. A part or mark body has `matrix`, the 4 x 4 matrix
+(row by row, as `result.assembly` has it) that takes its part's own
+coordinates, the outline in x and y and z from 0 at the back to the
+thickness, to where the body lies in the layout; a part bent on a living
+hinge has none. `overhangs(bodies)` lists the objects of the print layout that
 hang over air.
 See the [JavaScript API](javascript.md).

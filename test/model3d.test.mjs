@@ -408,19 +408,88 @@ part("Post", stack = 3, at = [100, 0, 0]) { rect([10, 10]); engrave() translate(
   assert.equal((model.match(/<item /g) ?? []).length, 2);
 });
 
-test('the print layout lays a bent part apart from its stack, and a model with nothing placed flat', () => {
+test('the print layout makes a bent part bent, with what is glued on it, and a model with nothing placed flat', () => {
   const bent = render(`
 part("strip", at = [0, 0, 0], bend = [20, 30, 90]) rect([60, 20]);
 part("badge", glue = "strip", at = [2, 2, 0]) rect([10, 10]);
 `);
   const bodies = meshBodies(bent, { layout: 'print' });
-  assert.equal(new Set(bodies.map((b) => b.instance)).size, 2);
-  for (const b of bodies) assert.equal(box(b)[0][2], 0, b.name);
+  // One object, standing on the strip's edge: 20 mm tall, and bent, so
+  // shorter than the strip's 60 mm
+  assert.equal(new Set(bodies.map((b) => b.instance)).size, 1);
+  const strip = box(bodies.find((b) => b.name === 'strip'));
+  assert.equal(strip[0][2], 0);
+  assert.equal(Math.round(strip[1][2]), 20);
+  assert.ok(strip[1][0] - strip[0][0] < 45 && strip[1][1] - strip[0][1] < 45);
+  // The badge is on the strip's face still
+  const badge = box(bodies.find((b) => b.name === 'badge'));
+  assert.ok(badge[0][2] >= 2 - 1e-6 && badge[1][2] <= 12 + 1e-6);
   const loose = render('part("a") rect(10); part("b") rect(20);');
   assert.deepEqual(
     meshBodies(loose, { layout: 'print' }).map(box),
     meshBodies(loose, { layout: 'flat' }).map(box),
   );
+});
+
+test('the print layout leaves a living hinge uncut, and keeps every other cut', () => {
+  const src = (hinge) => `use <kerf/hinge>
+$thickness = 3;
+part("strip", at = [0, 0, 0], bend = [[30, 45, 90]]) {
+  difference() {
+    ${hinge ? 'flex_rect([80, 30], [37.5], width = 15)' : 'rect([80, 30])'};
+    translate([10, 15]) circle(d = 6);
+  }
+  translate([65, 5]) line([0, 0], [0, 12]);
+}`;
+  const cut = render(src(true));
+  const plain = render(src(false));
+  // The hinge's cuts are told from the line beside them
+  const marks = cut.assembly[0].marks.filter((m) => m.side === 'front');
+  assert.deepEqual(
+    marks.map((m) => [m.layer, !!m.hinge, m.lines.length > 1]),
+    [
+      ['cut', false, false],
+      ['cut', true, true],
+    ],
+  );
+  const size = (bodies) => bodies.reduce((n, b) => n + b.indices.length, 0);
+  // Printed, it is the part without a hinge, bent the same
+  const printed = meshBodies(cut, { layout: 'print' });
+  assert.deepEqual(printed[0].positions, meshBodies(plain, { layout: 'print' })[0].positions);
+  // The line is still cut: without it the part is simpler
+  const solid = render(src(false).replace(/translate\(\[65.*\n/, ''));
+  assert.ok(size(printed) > size(meshBodies(solid, { layout: 'print' })));
+  // Asked for, the hinge is cut; in the other layouts it always is
+  assert.ok(size(meshBodies(cut, { layout: 'print', hinges: true })) > size(printed));
+  assert.ok(
+    size(meshBodies(cut, { layout: 'assembled' })) >
+      size(meshBodies(plain, { layout: 'assembled' })),
+  );
+  assert.ok(
+    size(meshBodies(cut, { layout: 'flat' })) > size(meshBodies(plain, { layout: 'flat' })),
+  );
+  // The laser's file is as it was: the hinge on the cut layer, and no other
+  for (const sheet of cut.sheets)
+    for (const item of sheet.items) assert.deepEqual([...item.layers.keys()], ['cut']);
+  assert.ok(cut.sheets[0].items[0].layers.get('cut').lines.length > 10);
+  assert.deepEqual(cut.warnings, []);
+});
+
+test('a hinge with nothing placed prints uncut, and a scored hinge is no hinge', () => {
+  const loose = render('rect([60, 30]); translate([20, 0]) living_hinge([20, 30]);');
+  const solid = render('rect([60, 30]);');
+  assert.deepEqual(
+    meshBodies(loose, { layout: 'print' })[0].positions,
+    meshBodies(solid, { layout: 'print' })[0].positions,
+  );
+  const scored = render(
+    'part("a", at = [0, 0, 0]) { rect([60, 30]); translate([20, 0]) score() living_hinge([20, 30]); }',
+  );
+  assert.ok(scored.assembly[0].marks.every((m) => !m.hinge && m.layer === 'score'));
+  const kept = render(
+    'part("a", at = [0, 0, 0]) { rect([60, 30]); translate([20, 0]) cut() living_hinge([20, 30]); }',
+  );
+  assert.ok(kept.assembly[0].marks.every((m) => m.hinge));
 });
 
 test('print = "name" makes the parts one print object: a box stands as one cup, its lid apart', () => {
@@ -751,4 +820,115 @@ spin([40, 40, 0], [40, 40, 10]) {
   const bodies = meshBodies(r, { layout: 'print' });
   assert.equal(new Set(bodies.map((b) => b.instance)).size, 3);
   assert.throws(() => render('spin([0, 0, 0], [0, 0, 0]) part("x") rect(5);'), /different points/);
+});
+
+// The edges of a body that are not shared by two triangles facing
+// opposite ways, its corners matched by where they are
+const looseEdges = (b) => {
+  const ids = new Map();
+  const at = [];
+  for (let i = 0; i < b.positions.length; i += 3) {
+    const k = [0, 1, 2].map((a) => Math.round(b.positions[i + a] * 1e4)).join(',');
+    if (!ids.has(k)) ids.set(k, ids.size);
+    at.push(ids.get(k));
+  }
+  const edges = new Map();
+  for (let i = 0; i < b.indices.length; i += 3)
+    for (let a = 0; a < 3; a++) {
+      const p = at[b.indices[i + a]];
+      const q = at[b.indices[i + ((a + 1) % 3)]];
+      if (p === q) continue;
+      const k = p < q ? `${p},${q}` : `${q},${p}`;
+      const e = edges.get(k) ?? [0, 0];
+      e[p < q ? 0 : 1]++;
+      edges.set(k, e);
+    }
+  return [...edges.values()].filter((e) => e[0] !== 1 || e[1] !== 1).length;
+};
+
+test('a bent part and the marks on it are closed solids', () => {
+  const r = render(`use <kerf/hinge>
+$thickness = 3;
+part("strip", at = [0, 0, 0], bend = [[30, 45, 90], [70, 85, -90]]) {
+  difference() {
+    flex_rect([120, 30], [37.5, 77.5], width = 15);
+    translate([37.5, 15]) circle(d = 8);
+    translate([45, 5]) rect([10, 4]);
+  }
+  engrave() translate([20, 8]) rect([70, 6]);
+  score() translate([10, 24]) line([0, 0], [100, 0]);
+}`);
+  for (const options of [
+    { layout: 'print', markHeight: 0.6 },
+    { layout: 'assembled' },
+    { layout: 'print', hinges: true },
+  ])
+    for (const b of meshBodies(r, options)) {
+      assert.ok(b.indices.length > 0, b.name);
+      assert.equal(looseEdges(b), 0, `${b.name} ${JSON.stringify(options)}`);
+    }
+});
+
+test('marks that touch at a corner are closed solids', () => {
+  const r = render(`part("board", at = [0, 0, 0]) {
+  rect([40, 40]);
+  engrave() for (x = [0:3], y = [0:3]) if ((x + y) % 2 == 0) translate([10 * x, 10 * y]) rect([10, 10]);
+}`);
+  for (const b of meshBodies(r, { layout: 'print', markHeight: 0.6 }))
+    assert.equal(looseEdges(b), 0, b.name);
+});
+
+test('a part or mark body has the matrix that lays its part where the body is', () => {
+  const r = render(`use <kerf/box>
+$thickness = 3;
+box([60, 40, 30], lid = true);
+part("tag", at = [80, 0, 0], rotate = [90, 0, 30]) {
+  rect([20, 12]);
+  engrave() translate([4, 4]) rect([6, 4]);
+}
+part("strip", at = [0, 60, 0], bend = [[20, 30, 90]]) rect([60, 10]);
+part("loose") circle(d = 9);`);
+  for (const layout of ['print', 'flat', 'assembled']) {
+    const bodies = meshBodies(r, { layout, markHeight: 0.6 });
+    const parts = bodies.filter((b) => b.kind === 'part');
+    assert.ok(parts.length >= 7, layout);
+    for (const b of bodies) {
+      if (b.kind === 'hardware') continue;
+      const bent = b.part === 'strip' && layout !== 'flat';
+      assert.equal(!!b.matrix, !bent, `${layout} ${b.name}`);
+      if (!b.matrix || b.kind !== 'part') continue;
+      // The part's outline, at its back and its front, moved by the matrix,
+      // has the box the body has
+      const source =
+        r.assembly.find((p) => p.name === b.part) ?? r.flat.find((p) => p.name === b.part);
+      const m = b.matrix;
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const ring of source.outline)
+        for (const [x, y] of ring)
+          for (const z of [0, source.thickness])
+            for (const k of [0, 1, 2]) {
+              const v = m[4 * k] * x + m[4 * k + 1] * y + m[4 * k + 2] * z + m[4 * k + 3];
+              lo[k] = Math.min(lo[k], v);
+              hi[k] = Math.max(hi[k], v);
+            }
+      const [b0, b1] = box(b);
+      for (const k of [0, 1, 2]) {
+        assert.ok(
+          Math.abs(lo[k] - b0[k]) < 0.02,
+          `${layout} ${b.name} low ${k}: ${lo[k]} ${b0[k]}`,
+        );
+        assert.ok(
+          Math.abs(hi[k] - b1[k]) < 0.02,
+          `${layout} ${b.name} high ${k}: ${hi[k]} ${b1[k]}`,
+        );
+      }
+    }
+    // A mark has its part's matrix
+    const mark = bodies.find((b) => b.kind === 'mark');
+    assert.deepEqual(
+      mark.matrix,
+      bodies.find((b) => b.kind === 'part' && b.part === mark.part).matrix,
+    );
+  }
 });

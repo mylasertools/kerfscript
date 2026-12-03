@@ -502,7 +502,7 @@ playground, the command line and `kerfscript.wasm` have `Atkinson`
 | `fill_holes(min_area)`                                 | fills holes smaller than `min_area` mm², or all of them                                                                                 |
 | `join_islands(width = 1)`                              | joins every separate piece of the material to the nearest other piece with a strip `width` wide, until it is one piece                  |
 | `largest(n = 1)`                                       | keeps the `n` biggest connected pieces of the material, dropping crumbs; marks stay as drawn                                            |
-| `close(r = 0.5)`                                       | closes gaps and notches narrower than `2 r`, keeping the outline                                                                        |
+| `close(r = 0.5, sharp = false)`                        | closes gaps and notches narrower than `2 r`, keeping the outline; it rounds inside corners to `r` unless `sharp = true`                 |
 | `pattern(spacing, stagger = 0)`                        | repeats its first child over the area of the others, clipped at the edge                                                                |
 | `hatch(angle = 45, pitch = 5, width)`                  | parallel lines across the children's area, or stripes `width` wide                                                                      |
 | `flow(field, spacing = 2, step, min_length, seed = 1)` | evenly spaced lines following `field(p)` (degrees, a vector, or `undef` to stop) across the children's area; see [Plotting](#plotting)  |

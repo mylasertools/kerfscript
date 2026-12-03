@@ -17,7 +17,16 @@ import {
 } from '../assembly.js';
 import type { HardwareItem } from '../evaluator.js';
 import type { Light } from '../lights.js';
-import { area, difference, intersection, strokeLines, union, type Poly } from '../geometry.js';
+import {
+  area,
+  difference,
+  intersection,
+  offset,
+  strokeLines,
+  union,
+  type Poly,
+  type Pt,
+} from '../geometry.js';
 import { HARDWARE_COLORS, HARDWARE_KINDS } from '../hardware.js';
 import { rodFrame } from '../bores.js';
 import { triangulate } from './triangulate.js';
@@ -35,6 +44,11 @@ export interface Body {
   /** In the print layout, the print group (print = "body") it is part
    * of: the name of the object it prints in */
   object?: string;
+  /** Where a part or mark body lies in the layout: a 4 x 4 matrix, row by
+   * row as the assembly's, from the part's own coordinates (its outline in
+   * x and y, z from 0 at its back to its thickness) to the body's. A part
+   * bent on a living hinge has none: no one matrix places it */
+  matrix?: number[];
   /** The material, as $material or a hardware kind, or the mark's layer */
   material: string;
   /** #rrggbb */
@@ -68,6 +82,9 @@ export interface MeshOptions {
   gap?: number;
   /** How wide a cut inside a part (a living hinge's slits) is opened, in mm */
   slitWidth?: number;
+  /** Whether a living hinge's cuts are opened. Without them a bent part is
+   * solid, as it is printed: true, but false in the "print" layout */
+  hinges?: boolean;
 }
 
 export interface MeshSource {
@@ -144,9 +161,42 @@ const det3 = (m: number[]) =>
 // hole)
 const turned = (ring: Poly, ccw: boolean) => (area(ring) > 0 === ccw ? ring : [...ring].reverse());
 
+// Walls by the places of their four corners, and what numbers the places
+type Walls = Map<string, number[][]> & { place: (x: number, y: number, z: number) => number };
+
+// Numbers points, giving two within a thousandth of a millimetre one number
+function places(): (x: number, y: number, z: number) => number {
+  const TOL = 1e-3;
+  const cells = new Map<string, number[]>();
+  const at: number[] = [];
+  return (x, y, z) => {
+    const [i, j, k] = [x, y, z].map((v) => Math.floor(v / TOL));
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let c = j - 1; c <= j + 1; c++)
+        for (let d = k - 1; d <= k + 1; d++)
+          for (const n of cells.get(`${a},${c},${d}`) ?? [])
+            if (Math.hypot(at[3 * n] - x, at[3 * n + 1] - y, at[3 * n + 2] - z) <= TOL) return n;
+    const n = at.length / 3;
+    at.push(x, y, z);
+    cells.set(`${i},${j},${k}`, [...(cells.get(`${i},${j},${k}`) ?? []), n]);
+    return n;
+  };
+}
+
 // Adds a prism over a piece (its outline, then its holes) from z0 to z1 to
 // the body, its points moved by `to`; `flip` when `to` mirrors
-function prism(b: Body, piece: Poly[], z0: number, z1: number, to: Map3, flip: boolean) {
+function prism(
+  b: Body,
+  piece: Poly[],
+  z0: number,
+  z1: number,
+  to: Map3,
+  flip: boolean,
+  // A side that is no wall: the seam between two pieces of one solid
+  seam?: (a: Pt, c: Pt) => boolean,
+  // Given, the walls are kept here by where they stand, not added yet
+  walls?: Walls,
+) {
   const [outline, ...holes] = piece;
   if (!outline || outline.length < 3) return;
   const rings = [turned(outline, true), ...holes.map((h) => turned(h, false))];
@@ -168,11 +218,122 @@ function prism(b: Body, piece: Poly[], z0: number, z1: number, to: Map3, flip: b
     for (let i = 0; i < ring.length; i++) {
       const a = base + start + i;
       const c = base + start + ((i + 1) % ring.length);
+      if (seam?.(ring[i], ring[(i + 1) % ring.length])) continue;
+      if (walls) {
+        const k = [a, c, c + n, a + n]
+          .map((v) =>
+            walls.place(b.positions[3 * v], b.positions[3 * v + 1], b.positions[3 * v + 2]),
+          )
+          .sort((p, q) => p - q)
+          .join(' ');
+        walls.set(k, [...(walls.get(k) ?? []), [a, c, c + n, a + n]]);
+        continue;
+      }
       tri(a, c, c + n);
       tri(a, c + n, a + n);
     }
     start += ring.length;
   }
+}
+
+// Prisms over the pieces of one solid, as prism() makes them, joined into
+// one closed surface. The bands a bent part is cut into meet along lines
+// of constant x: where two of them meet there is no wall, and each has the
+// other's corners along the line, so their faces join edge to edge.
+function prisms(
+  b: Body,
+  parts: Poly[][],
+  z0: number,
+  z1: number,
+  to: Map3,
+  flip: boolean,
+  // The pieces are bands of one bent area, to join; not areas apart
+  joined: boolean,
+) {
+  if (parts.length < 2 || !joined) {
+    for (const piece of parts) prism(b, piece, z0, z1, to, flip);
+    return;
+  }
+  const key = (v: number) => Math.round(v * 1e6);
+  const pieces = parts.map(([outline, ...holes]) =>
+    outline ? [turned(outline, true), ...holes.map((h) => turned(h, false))] : [],
+  );
+  // The upright edges on each line of x: material is on the left of an
+  // edge, so one going up bounds a piece on the line's left
+  type Line = { up: [number, number][]; down: [number, number][] };
+  const lines = new Map<number, Line>();
+  for (const piece of pieces)
+    for (const ring of piece)
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const c = ring[(i + 1) % ring.length];
+        if (key(a[0]) !== key(c[0]) || key(a[1]) === key(c[1])) continue;
+        const line = lines.get(key(a[0])) ?? { up: [], down: [] };
+        if (c[1] > a[1]) line.up.push([a[1], c[1]]);
+        else line.down.push([c[1], a[1]]);
+        lines.set(key(a[0]), line);
+      }
+  const breaks = new Map<number, number[]>();
+  for (const [x, line] of lines)
+    if (line.up.length && line.down.length)
+      breaks.set(
+        x,
+        [...new Set([...line.up, ...line.down].flat().map(key))].sort((p, q) => p - q),
+      );
+  // Two walls in one place are the two ends of a strip bent round to meet
+  // itself: no wall either
+  const walls: Walls = Object.assign(new Map<string, number[][]>(), { place: places() });
+  const close = () => {
+    for (const at of walls.values()) {
+      // The second of two takes the first's corners, so the faces round
+      // them meet to the last digit
+      if (at.length === 2)
+        for (const v of at[1]) {
+          const near = at[0].reduce((best, w) =>
+            Math.hypot(...[0, 1, 2].map((d) => b.positions[3 * w + d] - b.positions[3 * v + d])) <
+            Math.hypot(...[0, 1, 2].map((d) => b.positions[3 * best + d] - b.positions[3 * v + d]))
+              ? w
+              : best,
+          );
+          for (const d of [0, 1, 2]) b.positions[3 * v + d] = b.positions[3 * near + d];
+        }
+      if (at.length !== 1) continue;
+      const [a, c, d, e] = at[0];
+      if (flip) b.indices.push(a, d, c, a, e, d);
+      else b.indices.push(a, c, d, a, d, e);
+    }
+  };
+  if (!breaks.size) {
+    for (const piece of parts) prism(b, piece, z0, z1, to, flip, undefined, walls);
+    close();
+    return;
+  }
+  const within = (list: [number, number][], y: number) => list.some(([p, q]) => y > p && y < q);
+  const seam = (a: Pt, c: Pt) => {
+    if (key(a[0]) !== key(c[0]) || !breaks.has(key(a[0]))) return false;
+    const line = lines.get(key(a[0]))!;
+    const y = (a[1] + c[1]) / 2;
+    return within(line.up, y) && within(line.down, y);
+  };
+  for (const piece of pieces) {
+    const cut = piece.map((ring) => {
+      const out: Poly = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const c = ring[(i + 1) % ring.length];
+        out.push(a);
+        const ys = key(a[0]) === key(c[0]) ? breaks.get(key(a[0])) : undefined;
+        if (!ys) continue;
+        const [lo, hi] = [Math.min(key(a[1]), key(c[1])), Math.max(key(a[1]), key(c[1]))];
+        const between = ys.filter((y) => y > lo && y < hi);
+        if (c[1] < a[1]) between.reverse();
+        for (const y of between) out.push([a[0], y / 1e6]);
+      }
+      return out;
+    });
+    prism(b, cut, z0, z1, to, flip, seam, walls);
+  }
+  close();
 }
 
 const body = (
@@ -182,6 +343,81 @@ const body = (
   color: string,
   extra: Partial<Body> = {},
 ): Body => ({ name, kind, material, color, positions: [], indices: [], ...extra });
+
+// How far a corner is drawn in where two areas touch at it, in mm
+const PINCH = 0.01;
+// Half the width of the thinnest strip of an area that is made solid, in mm
+const SLIVER = 0.002;
+
+// Areas made ready to be solids whose every edge has two faces. Areas that
+// touch at a corner, as the squares of a chessboard, would share an edge
+// there, with four. Each corner at such a point is drawn in a little: an
+// outline's into its area, so two areas stand apart, and a hole's into the
+// hole, so the material between two holes, or a hole and the edge, joins.
+function unpinch(drawn: Poly[]): Poly[] {
+  // Without what is narrower than twice SLIVER, then on a grid of a
+  // thousandth of a millimetre, and joined again: the files hold a tenth of
+  // that, and areas or corners closer than they hold would fall on each
+  // other there, leaving edges with no face or four
+  const joined = union(
+    offset(offset(drawn, -SLIVER, 'miter'), SLIVER, 'miter').map((ring) =>
+      ring.map(([x, y]): Pt => [Math.round(x * 1e3) / 1e3, Math.round(y * 1e3) / 1e3]),
+    ),
+  );
+  const key = (p: Pt) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`;
+  // Without the corners on a straight run, so that two ends of a strip
+  // that meet when it is bent are cut alike
+  const regions = joined
+    .map((ring) =>
+      ring.filter((p, i) => {
+        const a = ring[(i + ring.length - 1) % ring.length];
+        const c = ring[(i + 1) % ring.length];
+        const cross = (p[0] - a[0]) * (c[1] - p[1]) - (p[1] - a[1]) * (c[0] - p[0]);
+        const along = (p[0] - a[0]) * (c[0] - p[0]) + (p[1] - a[1]) * (c[1] - p[1]);
+        return !(Math.abs(cross) < 1e-9 && along > 0);
+      }),
+    )
+    .filter((ring) => ring.length >= 3);
+  // Which rings pass each point: outlines and holes
+  const seen = new Map<string, { outlines: number; holes: number }>();
+  const hole = regions.map((ring) => area(ring) < 0);
+  regions.forEach((ring, r) => {
+    for (const p of ring) {
+      const at = seen.get(key(p)) ?? { outlines: 0, holes: 0 };
+      if (hole[r]) at.holes++;
+      else at.outlines++;
+      seen.set(key(p), at);
+    }
+  });
+  let any = false;
+  for (const at of seen.values()) if (at.outlines + at.holes > 1) any = true;
+  if (!any) return regions;
+  return regions.map((ring, r) => {
+    const n = ring.length;
+    return ring.map((p, i): Pt => {
+      const at = seen.get(key(p))!;
+      // Where a hole meets an outline the hole gives way, and the outline stays
+      if (at.outlines + at.holes === 1 || (!hole[r] && at.holes > 0)) return p;
+      let a = ring[(i + n - 1) % n];
+      let c = ring[(i + 1) % n];
+      // Past any neighbour at the same point
+      for (let k = 2; k < n && key(a) === key(p); k++) a = ring[(i + n - k) % n];
+      for (let k = 2; k < n && key(c) === key(p); k++) c = ring[(i + k) % n];
+      // The material is on the left of a ring, the hole on a hole's right
+      const left = (u: Pt, v: Pt): Pt => {
+        const d = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
+        return [-(v[1] - u[1]) / d, (v[0] - u[0]) / d];
+      };
+      const [n0, n1] = [left(a, p), left(p, c)];
+      let [x, y] = [n0[0] + n1[0], n0[1] + n1[1]];
+      const d = Math.hypot(x, y);
+      if (d < 1e-6) [x, y] = n0;
+      else [x, y] = [x / d, y / d];
+      const way = hole[r] ? -PINCH : PINCH;
+      return [p[0] + way * x, p[1] + way * y];
+    });
+  });
+}
 
 // The marks on one face of a part, by layer: fills as they are, lines as
 // strips `width` wide, all inside the part
@@ -219,7 +455,9 @@ function partBodies(
 ): Body[] {
   const t = p.thickness;
   // Cuts inside the part, as a living hinge's slits, go through it
-  const slits = (p.marks ?? []).filter((m) => cuts.has(m.layer) && m.side === 'front');
+  const slits = (p.marks ?? []).filter(
+    (m) => cuts.has(m.layer) && m.side === 'front' && (o.hinges || !m.hinge),
+  );
   const outline = slits.length
     ? difference(
         p.outline,
@@ -256,8 +494,9 @@ function partBodies(
     instance,
     clear: !p.paint && isClear(material),
     translucent: !p.paint && isTranslucent(material),
+    ...(!bends?.length && { matrix: [...matrix] }),
   });
-  for (const piece of meshPieces(outline, bends)) prism(solid, piece, 0, t, to, flip);
+  prisms(solid, meshPieces(unpinch(outline), bends), 0, t, to, flip, !!bends?.length);
   out.push(solid);
   if (o.markHeight > 0)
     for (const m of markAreas(p, panel ?? outline, o.lineWidth, cuts)) {
@@ -273,8 +512,9 @@ function partBodies(
         part: p.name,
         copy: p.copy,
         instance,
+        ...(!bends?.length && { matrix: [...matrix] }),
       });
-      for (const piece of meshPieces(m.regions, bends)) prism(mark, piece, z0, z1, to, flip);
+      prisms(mark, meshPieces(unpinch(m.regions), bends), z0, z1, to, flip, !!bends?.length);
       if (mark.indices.length) out.push(mark);
     }
   return out;
@@ -495,6 +735,8 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
   const groups: { members: number[]; frame: number[]; bent: boolean; name?: string }[] = [];
   // Upside down, about the part's x
   const FLIP = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1];
+  // On its lower edge: the part's y up
+  const ON_EDGE = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
   // The frame an object lies in: on the face print_on names, or on the
   // part print_on = true picks or `base`, on its face away from the rest;
   // a stack of parallel parts on its bigger end
@@ -563,9 +805,17 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       groups.push({ members, frame: lieOn(members, base, flat), bent: !flat, name });
       continue;
     }
-    // A stack with a bent part is not one flat object: its parts lie apart
-    if (members.length > 1 && members.some((i) => all[i].bends?.length))
-      for (const i of members) groups.push({ members: [i], frame: all[i].matrix, bent: false });
+    // A bent part is made bent, with what is glued on it, standing on its
+    // edge so that its bends rise straight from the bed
+    const curved = members.find((i) => all[i].bends?.length);
+    if (curved !== undefined)
+      groups.push({
+        members,
+        frame: members.some((i) => all[i].printOn)
+          ? lieOn(members, curved, false)
+          : multiply(all[curved].matrix, ON_EDGE),
+        bent: true,
+      });
     else groups.push({ members, frame: lieOn(members, rootOf(members[0]), true), bent: false });
   }
   const EPS = 1e-3;
@@ -651,7 +901,10 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
         x1 = Math.max(x1, b.positions[k]);
         y1 = Math.max(y1, b.positions[k + 1]);
       }
-    for (const b of bodies) for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
+    for (const b of bodies) {
+      for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= zMin;
+      if (b.matrix) b.matrix[11] -= zMin;
+    }
     return { bodies, box: [x0, y0, x1, y1] };
   };
   // Without print_on, an object that would hang over air lies on whichever
@@ -703,11 +956,16 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
   );
   return objects.flatMap(({ bodies }, g) => {
     const [dx, dy] = [moves[g][3], moves[g][7]];
-    for (const b of bodies)
+    for (const b of bodies) {
       for (let k = 0; k < b.positions.length; k += 3) {
         b.positions[k] += dx;
         b.positions[k + 1] += dy;
       }
+      if (b.matrix) {
+        b.matrix[3] += dx;
+        b.matrix[7] += dy;
+      }
+    }
     return bodies;
   });
 }
@@ -721,6 +979,7 @@ export function meshBodies(source: MeshSource, options: MeshOptions = {}): Body[
     hardware: options.hardware ?? true,
     gap: options.gap ?? 5,
     slitWidth: options.slitWidth ?? 0.2,
+    hinges: options.hinges ?? options.layout !== 'print',
   };
   const cuts = new Set(
     (source.layers ?? [{ name: 'cut', mode: 'cut' }])

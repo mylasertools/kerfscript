@@ -68,9 +68,17 @@ module symbol(name, size = 10, center = true, fill = "nonzero", box = "drawn", s
   else join_islands(bridge) fill_holes() close(r) drawn();
   if (solid) {
     silhouette();
-    engrave() difference() {
+    // The detail is what the silhouette adds to the drawing: its holes,
+    // the gaps closed and the bridges. Not the rounding that closing
+    // leaves in the inside corners of the outline, slivers too thin to
+    // engrave, nor anything under a tenth of a millimetre wide
+    engrave() offset(delta = 0.05) offset(delta = -0.05) difference() {
       silhouette();
       drawn();
+      difference() {
+        fill_holes() close(r) drawn();
+        fill_holes() close(r, sharp = true) drawn();
+      }
     }
   } else drawn();
 }

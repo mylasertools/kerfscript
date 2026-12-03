@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.13.1 (2026-12-02)
+
+Changes:
+
+- In the print layout (`--print`, `layout: "print"`) a part that bends on
+  a living hinge prints solid, in its bent shape. The cuts of
+  `living_hinge()` and `flex_rect()` are left out of it, since plastic is
+  made bent and needs no hinge; every other hole and cut stays. A bent
+  part on its own, or in a stack, used to lie flat with its hinge cut:
+  it now stands bent on its lower edge, with what is glued on it, as one
+  object. The files for the laser and the other layouts are unchanged.
+- `symbol(solid = true)` engraves only the drawing's detail: its holes,
+  the gaps it closes and its bridges. It used to engrave thin slivers in
+  every inside corner of the outline too, where closing rounds the
+  corner, so a plain silhouette such as a tree came out with specks
+  along its edge, and they printed as loose flakes beside the piece.
+- `close(r, sharp = true)` closes gaps and leaves inside corners as
+  drawn, where `close()` rounds them to `r`.
+- Every body of a 3D file is a closed solid in three cases where a slicer
+  used to report open edges: a part bent on a living hinge and the marks
+  on it are one surface, not bands with walls between them inside; a
+  strip bent round to meet itself, as the side of `flex_box()`, has no
+  wall where its ends meet; and areas that touch at a corner, as the
+  engraved squares of a chessboard, stand a hundredth of a millimetre
+  apart there. Strips of an area thinner than 0.004 mm, and gaps
+  narrower than the files can hold, are left out of the solids, since
+  they came out as faces with no thickness.
+- Each part and mark body of `meshBodies()` has `matrix`: where its part
+  lies in the layout, as a 4 x 4 matrix from the part's own coordinates
+  to the body's, row by row as the assembly's. With it a program can
+  place a part's outline itself in the print or flat layout, without the
+  triangles. A part bent on a living hinge has none.
+- `meshBodies()` and `toModel()` take `hinges`: `false` leaves the cuts
+  of living hinges out of any layout, `true` keeps them in the print
+  layout. A mark of `result.assembly` that is a living hinge's cuts has
+  `hinge: true`.
+
 ## 0.13.0 (2026-12-01)
 
 New:
