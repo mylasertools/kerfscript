@@ -123,3 +123,23 @@ test('a comment that only begins with "when" stays a comment', async () => {
   assert.match(size.whenProblem, /not an expression/);
   assert.equal(render(src).warnings.length, 1);
 });
+
+test('$view says how a flat picture shows the design and is never a setting', async () => {
+  const { parameters, render } = await import('../dist/index.js');
+  const src = (v) => `width = 40;\n${v}\npart("a") rect([width, 20]);`;
+  assert.equal(render(src('')).view, undefined);
+  assert.equal('view' in render(src('')), false);
+  assert.equal(render(src('$view = "assembled";')).view, 'assembled');
+  assert.equal(render(src('$view = "apart";')).view, 'apart');
+  assert.equal(render(src('$view = width > 30 ? "apart" : "assembled";')).view, 'apart');
+  assert.equal(render(src('module m() { $view = "apart"; rect(1); }')).view, undefined);
+  const bad = render(src('$view = "exploded";'));
+  assert.equal(bad.view, undefined);
+  assert.ok(bad.warnings.some((w) => w.includes('$view must be "assembled" or "apart"')));
+  assert.equal(render(src('$view = "apart";')).warnings.length, render(src('')).warnings.length);
+  assert.equal(render(src('$view = "apart";')).svg, render(src('')).svg);
+  assert.deepEqual(
+    parameters(src('$view = "apart";')).parameters.map((p) => p.name),
+    ['width'],
+  );
+});

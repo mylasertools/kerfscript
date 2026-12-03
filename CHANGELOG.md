@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- `$view = "assembled"` or `$view = "apart"` at the top level of a
+  program says how a flat picture of the design shows it: put together,
+  as a layered ornament looks best, or as its parts laid apart, as a box
+  does. `render()` gives it as `view`; without it the field is not
+  there and the viewer chooses. Like `$print` it is never a setting.
+  The files to cut and the 3D files are the same either way.
+
 ## 0.13.1 (2026-12-02)
 
 Changes:
