@@ -9,6 +9,7 @@
 import {
   bendPoint,
   foldPanels,
+  IDENTITY4,
   meshPieces,
   multiply,
   worldBox,
@@ -85,6 +86,11 @@ export interface MeshOptions {
   /** Whether a living hinge's cuts are opened. Without them a bent part is
    * solid, as it is printed: true, but false in the "print" layout */
   hinges?: boolean;
+  /** In the "print" layout, whether a print group that would need support
+   * is made as a few objects that each print without: true by default.
+   * A number is how much may hang over air before it is, in mm²: 100
+   * for true, which a short bridge or the end of a finger stays under */
+  split?: boolean | number;
 }
 
 export interface MeshSource {
@@ -907,11 +913,13 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     }
     return { bodies, box: [x0, y0, x1, y1] };
   };
+  type Group = (typeof groups)[number];
+  type Made = ReturnType<typeof build>;
   // Without print_on, an object that would hang over air lies on whichever
   // face of its parts needs the least support, when that is clearly less
   // (5% and 5 mm²).
   // Each way down is tried once, the ways most of its parts face first.
-  const objects = groups.map((group, g) => {
+  const orient = (group: Group, g: number): Made => {
     const made = build(group, g);
     if (group.members.some((i) => all[i].printOn)) return made;
     if (hangingArea(made.bodies) < 20) return made;
@@ -949,6 +957,233 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       if (a < start * 0.95 - 5 && a < best.area) best = { made: t.made, area: a };
     }
     return best.made;
+  };
+  // As much over air as a print group is shared out for, in mm²
+  const HANGS = o.split === true ? 100 : o.split === false ? Infinity : Math.max(1, o.split);
+  const size = (i: number) => Math.abs(all[i].outline.reduce((s, r) => s + area(r), 0));
+  // A print group that would need support whichever way it lies is made
+  // as a few objects that each print without. The part that hangs most
+  // is taken off, and the next, until what is left prints lying some way;
+  // the parts taken off are an object too where they touch, shared out
+  // the same way if they need it. So the fewest parts leave the group,
+  // and walls that hold each other's corners up stay together.
+  const shared = (group: Group): Group[] => {
+    const { members, bent, name } = group;
+    // Each part's solid in its own coordinates, made once
+    const solids = new Map<number, Body[]>();
+    const solid = (i: number) => {
+      let made = solids.get(i);
+      if (!made) {
+        made = partBodies(all[i], IDENTITY4, { ...o, markHeight: 0 }, bent, cuts, 0);
+        solids.set(i, made);
+      }
+      return made;
+    };
+    const down = (f: number[]) => [f[2], f[6], f[10]].map((v) => v.toFixed(3)).join(',');
+    // How much of the parts hangs over air lying in a frame, and of each
+    // part: weighed once, as finely as overhangs() does, or roughly, which
+    // is quick and seldom finds less
+    const weighed = new Map<string, { frame: number[]; area: number; each: Map<number, number> }>();
+    let weighings = 0;
+    const weigh = (set: number[], frame: number[], rough = false) => {
+      const key = `${set.join(' ')}|${down(frame)}|${rough}`;
+      const known = weighed.get(key);
+      if (known) return known;
+      if (!rough) weighings++;
+      const back = inverse(frame);
+      const posed: Body[] = [];
+      const owner: number[] = [];
+      let low = Infinity;
+      for (const i of set) {
+        const m = multiply(back, all[i].matrix);
+        const mirrored = det3(m) < 0;
+        for (const b of solid(i)) {
+          const positions = new Array<number>(b.positions.length);
+          for (let k = 0; k < positions.length; k += 3) {
+            const q = apply(m, [b.positions[k], b.positions[k + 1], b.positions[k + 2]]);
+            positions[k] = q[0];
+            positions[k + 1] = q[1];
+            positions[k + 2] = q[2];
+            low = Math.min(low, q[2]);
+          }
+          const indices = mirrored ? [...b.indices] : b.indices;
+          if (mirrored)
+            for (let k = 0; k < indices.length; k += 3)
+              [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
+          posed.push({ ...b, positions, indices });
+          owner.push(i);
+        }
+      }
+      for (const b of posed) for (let k = 2; k < b.positions.length; k += 3) b.positions[k] -= low;
+      const byBody: number[] = [];
+      const a = hangingArea(posed, rough ? 12_000 : 250_000, byBody);
+      const each = new Map<number, number>();
+      byBody.forEach((v, k) => each.set(owner[k], (each.get(owner[k]) ?? 0) + v));
+      const found = { frame, area: a, each };
+      weighed.set(key, found);
+      return found;
+    };
+    // The ways a set of parts may lie: as print_on says, or on a face of
+    // one of its parts, the faces most of them have first; a bent part on
+    // either edge too
+    const ways = (set: number[]): number[][] => {
+      const told = set.find((i) => all[i].printOn);
+      if (told !== undefined) {
+        const inSet = new Set(set);
+        const base =
+          set.find((i) => all[i].glued === undefined || !inSet.has(all[i].glued!)) ?? set[0];
+        const n0 = [all[set[0]].matrix[2], all[set[0]].matrix[6], all[set[0]].matrix[10]];
+        const flat = set.every((i) => {
+          const m = all[i].matrix;
+          return (
+            !all[i].bends?.length &&
+            Math.abs(m[2] * n0[0] + m[6] * n0[1] + m[10] * n0[2]) > 1 - 1e-6
+          );
+        });
+        return [lieOn(set, base, flat)];
+      }
+      const found = new Map<string, { frame: number[]; area: number }>();
+      for (const i of set) {
+        const m = all[i].matrix;
+        const frames = [m, multiply(m, FLIP)];
+        if (bent && all[i].bends?.length) {
+          const edge = multiply(m, ON_EDGE);
+          frames.unshift(edge, multiply(edge, FLIP));
+        }
+        for (const frame of frames) {
+          const k = down(frame);
+          const w = found.get(k);
+          if (w) w.area += size(i);
+          else found.set(k, { frame, area: size(i) });
+        }
+      }
+      return [...found.values()]
+        .sort((x, y) => y.area - x.area)
+        .slice(0, 10)
+        .map((w) => w.frame);
+    };
+    // A little less than needs support, so that an object weighed again
+    // once made, on a grid that falls a little otherwise, still does not
+    const FREE = HANGS * 0.9;
+    // The parts of a set that hang, lying one way: those with this much
+    // over air, or the one with most
+    const hung = (set: number[], each: Map<number, number>) => {
+      const some = set.filter((i) => (each.get(i) ?? 0) >= HANGS / 5);
+      if (some.length) return some;
+      return [set.reduce((x, y) => ((each.get(y) ?? 0) > (each.get(x) ?? 0) ? y : x))];
+    };
+    const sum = (set: number[]) => set.reduce((s, i) => s + size(i), 0);
+    // The way a set lies: as it lay if nothing hangs then. Else the way
+    // that takes the least of it off: of the three ways whose hanging
+    // parts are roughly the smallest, the one whose hanging parts, with
+    // those that hang once they are off, are the smallest
+    const lie = (set: number[], lay?: number[]) => {
+      const told = set.some((i) => all[i].printOn);
+      const frames = ways(set);
+      const first = weigh(set, told || !lay ? frames[0] : lay);
+      if (first.area < FREE || told || set.length < 2) return first;
+      const rough = [first.frame, ...frames.filter((w) => down(w) !== down(first.frame))]
+        .map((w) => {
+          const found = weigh(set, w, true);
+          return { w, a: found.area, cost: found.area < FREE ? 0 : sum(hung(set, found.each)) };
+        })
+        .sort((x, y) => x.cost - y.cost || x.a - y.a)
+        .slice(0, 3);
+      let best: { found: typeof first; cost: number } | undefined;
+      for (const { w } of rough) {
+        const found = weigh(set, w);
+        if (found.area < FREE) return found;
+        const off = hung(set, found.each);
+        const rest = set.filter((i) => !off.includes(i));
+        const after = rest.length ? weigh(rest, w) : undefined;
+        const cost =
+          sum(off) +
+          (after && after.area >= FREE ? sum(hung(rest, after.each)) : 0) +
+          (rest.length ? 0 : Infinity);
+        if (
+          !best ||
+          cost < best.cost - 1e-6 ||
+          (cost < best.cost + 1e-6 && found.area < best.found.area)
+        )
+          best = { found, cost };
+      }
+      return best!.found;
+    };
+    const joins = (i: number, j: number) => all[i].glued === j || all[j].glued === i || touch(i, j);
+    // The parts of a set that hold together, each lot apart
+    const lots = (set: number[]) => {
+      const out: number[][] = [];
+      const left = new Set(set);
+      for (const i of set) {
+        if (!left.delete(i)) continue;
+        const lot = [i];
+        for (let k = 0; k < lot.length; k++)
+          for (const j of [...left])
+            if (joins(lot[k], j)) {
+              left.delete(j);
+              lot.push(j);
+            }
+        out.push(lot.sort((x, y) => x - y));
+      }
+      return out;
+    };
+    // No more fine weighings than this for one group: what still hangs
+    // then is left as it is
+    const MOST = 150;
+    const pieces = (set: number[], lay?: number[]): { set: number[]; frame: number[] }[] => {
+      const apart = lots(set);
+      if (apart.length > 1) return apart.flatMap((lot) => pieces(lot, lay));
+      let rest = apart[0];
+      const off: number[] = [];
+      let lying = lie(rest, lay);
+      while (lying.area >= FREE && rest.length > 1 && weighings < MOST) {
+        let gone = hung(rest, lying.each);
+        if (gone.length === rest.length)
+          gone = [
+            gone.reduce((x, y) => ((lying.each.get(y) ?? 0) > (lying.each.get(x) ?? 0) ? y : x)),
+          ];
+        const taken = gone;
+        off.push(...taken);
+        rest = rest.filter((i) => !taken.includes(i));
+        const now = lots(rest);
+        if (now.length > 1)
+          return [...now.flatMap((lot) => pieces(lot, lying.frame)), ...pieces(off)];
+        lying = lie(rest, lying.frame);
+      }
+      return [{ set: rest, frame: lying.frame }, ...(off.length ? pieces(off) : [])];
+    };
+    const out = pieces(
+      [...members].sort((x, y) => x - y),
+      group.frame,
+    );
+    if (out.length < 2) return [group];
+    return out.map(({ set, frame }) => {
+      const biggest = set.reduce((x, y) => (size(y) > size(x) ? y : x));
+      return { members: set, frame, bent, name: `${name} - ${all[biggest].name}` };
+    });
+  };
+  let made = 0;
+  const objects = groups.flatMap((group) => {
+    const whole = orient(group, made++);
+    if (
+      o.split === false ||
+      group.name === undefined ||
+      group.members.length < 2 ||
+      hangingArea(whole.bodies, 250_000) < HANGS
+    )
+      return [whole];
+    const sets = shared(group);
+    if (sets.length < 2) return [whole];
+    const pieces = sets.map((set) => orient(set, made++));
+    // Objects of one name are numbered
+    const count = new Map<string, number>();
+    for (const p of pieces) {
+      const title = p.bodies[0]?.object ?? '';
+      const n = (count.get(title) ?? 0) + 1;
+      count.set(title, n);
+      if (n > 1) for (const b of p.bodies) b.object = `${title} (${n})`;
+    }
+    return pieces;
   });
   const moves = packed(
     objects.map((g) => g.box),
@@ -980,6 +1215,7 @@ export function meshBodies(source: MeshSource, options: MeshOptions = {}): Body[
     gap: options.gap ?? 5,
     slitWidth: options.slitWidth ?? 0.2,
     hinges: options.hinges ?? options.layout !== 'print',
+    split: options.split ?? true,
   };
   const cuts = new Set(
     (source.layers ?? [{ name: 'cut', mode: 'cut' }])

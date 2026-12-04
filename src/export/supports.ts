@@ -36,13 +36,6 @@ const LEDGE = 1.5;
 // Most columns an object is cut into
 const MAX_COLUMNS = 250_000;
 
-interface Run {
-  bottom: number;
-  top: number;
-  // The body whose face the run starts on
-  body: number;
-}
-
 /** The objects of a model laid out to 3D print (meshBodies() with layout
  * "print") that hang over air: solid above the bed with nothing of the
  * object under it, steeper than `angle` from upright. A bridge between two
@@ -67,14 +60,20 @@ export function overhangs(bodies: Body[], options: OverhangOptions = {}): Overha
 
 /** How much of one object's bodies hangs over air, in mm², on a grid of
  * at most `columns` columns: for weighing one way of laying it against
- * another */
-export function hangingArea(group: Body[], columns = 40_000): number {
+ * another. `each`, when given, is filled with how much of each body does,
+ * by its place among the object's parts */
+export function hangingArea(group: Body[], columns = 40_000, each?: number[]): number {
   // Its parts only, as overhangs() weighs them
   const parts = group.filter((b) => b.kind === 'part');
-  return objectOverhang(parts, 1, columns)?.area ?? 0;
+  return objectOverhang(parts, 1, columns, each)?.area ?? 0;
 }
 
-function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Overhang | null {
+function objectOverhang(
+  group: Body[],
+  slope: number,
+  columns = MAX_COLUMNS,
+  each?: number[],
+): Overhang | null {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const b of group)
     for (let i = 0; i < b.positions.length; i += 3) {
@@ -92,9 +91,13 @@ function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Ov
   // faces drawn on round numbers
   const cx = (i: number) => x0 + (i + 0.5013) * r;
   const cy = (j: number) => y0 + (j + 0.4987) * r;
+  const near = Math.max(1, Math.ceil(LEDGE / r));
   // Where each column's ray crosses a face: its height, +1 going into a
   // solid (a face turned down), -1 coming out, and the body
-  const hits: number[][] = Array.from({ length: nx * ny }, () => []);
+  const hitColumn: number[] = [];
+  const hitZ: number[] = [];
+  const hitDir: number[] = [];
+  const hitBody: number[] = [];
   group.forEach((b, bi) => {
     const p = b.positions;
     const ix = b.indices;
@@ -125,27 +128,59 @@ function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Ov
           const u = (px * dy - py * dx) / nz;
           const v = (bx * py - by * px) / nz;
           if (u < 0 || v < 0 || u + v > 1) continue;
-          hits[i * ny + j].push(az + u * bz + v * dz, dir, bi);
+          hitColumn.push(i * ny + j);
+          hitZ.push(az + u * bz + v * dz);
+          hitDir.push(dir);
+          hitBody.push(bi);
         }
     }
   });
+  // The hits column by column, in the order they were found: where each
+  // column's begin, and which they are
+  const count = nx * ny;
+  const first = new Int32Array(count + 1);
+  for (const c of hitColumn) first[c + 1]++;
+  for (let c = 0; c < count; c++) first[c + 1] += first[c];
+  const byColumn = new Int32Array(hitColumn.length);
+  const filled = first.slice(0, count);
+  for (let h = 0; h < hitColumn.length; h++) byColumn[filled[hitColumn[h]]++] = h;
   // Each column's runs of solid, the parts' runs joined where they overlap
-  // or nearly meet
-  const runs: Run[][] = hits.map((h) => {
-    if (!h.length) return [];
-    const order = Array.from({ length: h.length / 3 }, (_, k) => k).sort(
-      (m, n) => h[m * 3] - h[n * 3] || h[n * 3 + 1] - h[m * 3 + 1],
-    );
-    const col: Run[] = [];
+  // or nearly meet: where each column's begin, and each run's bottom, top
+  // and the body whose face it starts on
+  const firstRun = new Int32Array(count + 1);
+  const bottoms: number[] = [];
+  const tops: number[] = [];
+  const bodies: number[] = [];
+  for (let c = 0; c < count; c++) {
+    firstRun[c] = bottoms.length;
+    if (first[c] === first[c + 1]) continue;
+    const [from, to] = [first[c], first[c + 1]];
+    // Lowest first, and where two meet the one going in first
+    for (let m = from + 1; m < to; m++) {
+      const h = byColumn[m];
+      let k = m - 1;
+      while (
+        k >= from &&
+        (hitZ[byColumn[k]] > hitZ[h] ||
+          (hitZ[byColumn[k]] === hitZ[h] && hitDir[byColumn[k]] < hitDir[h]))
+      ) {
+        byColumn[k + 1] = byColumn[k];
+        k--;
+      }
+      byColumn[k + 1] = h;
+    }
     let depth = 0;
-    for (const k of order) {
-      const [z, dir, body] = [h[k * 3], h[k * 3 + 1], h[k * 3 + 2]];
-      if (dir > 0) {
+    for (let m = from; m < to; m++) {
+      const h = byColumn[m];
+      const z = hitZ[h];
+      if (hitDir[h] > 0) {
         if (depth === 0) {
-          const last = col[col.length - 1];
-          if (last && z - last.top <= GAP) depth = 1;
+          const last = bottoms.length - 1;
+          if (last >= firstRun[c] && z - tops[last] <= GAP) depth = 1;
           else {
-            col.push({ bottom: z, top: z, body });
+            bottoms.push(z);
+            tops.push(z);
+            bodies.push(hitBody[h]);
             depth = 1;
           }
           continue;
@@ -153,19 +188,19 @@ function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Ov
         depth++;
       } else if (depth > 0) {
         depth--;
-        if (depth === 0) col[col.length - 1].top = z;
+        if (depth === 0) tops[tops.length - 1] = z;
       }
     }
-    return col;
-  });
-  const near = Math.max(1, Math.ceil(LEDGE / r));
+  }
+  firstRun[count] = bottoms.length;
+  const widest = Math.max(r * Math.SQRT2, LEDGE) + 1e-9;
   const parts = new Set<string>();
   let cells = 0;
   let lowest = Infinity;
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++)
-      for (const run of runs[i * ny + j]) {
-        const z = run.bottom;
+      for (let run = firstRun[i * ny + j]; run < firstRun[i * ny + j + 1]; run++) {
+        const z = bottoms[run];
         if (z <= GAP) continue;
         // Held up by a column near it, within a ledge's width, that reaches
         // lower and comes up to no further below than the steepest
@@ -178,14 +213,17 @@ function objectOverhang(group: Body[], slope: number, columns = MAX_COLUMNS): Ov
             const nj = j + dj;
             if (ni < 0 || nj < 0 || ni >= nx || nj >= ny) continue;
             const d = Math.hypot(di, dj) * r;
-            if (d > Math.max(r * Math.SQRT2, LEDGE) + 1e-9) continue;
+            if (d > widest) continue;
             const reach = d * slope + GAP;
-            held = runs[ni * ny + nj].some((o) => o.bottom < z - 1e-6 && o.top >= z - reach);
+            const end = firstRun[ni * ny + nj + 1];
+            for (let o = firstRun[ni * ny + nj]; o < end && !held; o++)
+              held = bottoms[o] < z - 1e-6 && tops[o] >= z - reach;
           }
         if (held) continue;
         cells++;
         lowest = Math.min(lowest, z);
-        parts.add(group[run.body].name);
+        parts.add(group[bodies[run]].name);
+        if (each) each[bodies[run]] = (each[bodies[run]] ?? 0) + r * r;
       }
   if (!cells) return null;
   return {

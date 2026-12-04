@@ -84,6 +84,17 @@ base. `print_on = "back"` or `"front"` names the face. A stack of
 parallel layers lies on its bigger end: a lid glued over a smaller
 insert prints on the lid.
 
+A group that would need supports whichever way it lies prints as a few
+objects that do not. A cabinet closed by its front has a panel over air
+on every side, so its carcass and shelves print as one object, lying on
+the back, and the front as another. The group is laid the way that keeps
+the most of it whole, and the parts that hang over air then are taken
+off it; they print as an object of their own where they touch, shared
+out again if they need it. Each object is named after the group and its
+biggest part, as "cabinet - Back" and "cabinet - Front". A group with
+less than 100 mm² over air stays whole: the lintel of a small window
+or the end of a finger prints as a short bridge.
+
 Everything glued on a part of the group comes with it, unless it has a
 print name of its own. `print = "each"` prints every copy of a part as
 an object of its own, as coasters stacked in the assembly to show them.
@@ -179,6 +190,9 @@ triangles in millimetres) for a viewer of your own, and `toGlb()`, `to3mf()`
 and `toStl()` write them. The options are `layout` (`"assembled"`,
 `"flat"` or `"print"`), `markHeight`, `lineWidth`, `slitWidth`, `hinges`
 (`false` leaves the cuts of living hinges out, as the print layout does),
+`split` (`false` keeps a print group that needs supports as one object; a
+number is how much of it may hang over air before it is shared out, in
+mm², 100 unless given),
 `hardware` and `gap`. A part or mark body has `matrix`, the 4 x 4 matrix
 (row by row, as `result.assembly` has it) that takes its part's own
 coordinates, the outline in x and y and z from 0 at the back to the

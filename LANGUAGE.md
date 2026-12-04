@@ -346,6 +346,9 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     the face away from the rest of it, so the cup stands on its bottom
     however the box is placed; if that would hang over air, it lies on a
     face of one of its biggest parts that needs clearly less support. A
+    group that needs support whichever way it lies prints as a few
+    objects that do not, each named after the group and its biggest
+    part. A
     part glued on another prints with it unless it has a print name of
     its own. `print = "each"` prints every copy of the part as an object
     of its own, joined only with the same copy of other parts with

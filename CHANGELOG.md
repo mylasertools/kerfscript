@@ -11,6 +11,22 @@ New:
   there and the viewer chooses. Like `$print` it is never a setting.
   The files to cut and the 3D files are the same either way.
 
+Changes:
+
+- In the print layout (`--print`, `layout: "print"`) a print group that
+  would need supports whichever way it lies prints as a few objects that
+  do not. A cabinet closed by its front used to be one object with a
+  panel over air: now its carcass and shelves are one object, lying on
+  the back, and the front another. The group is laid the way that keeps
+  the most of it whole, the parts that hang over air then are taken off,
+  and those print together where they touch. The objects are named after
+  the group and their biggest part, as "cabinet - Back". A group with
+  less than 100 mm² over air, as the lintel of a small window, stays one
+  object, and so does every group that already printed without supports.
+  `meshBodies()` and `toModel()` take `split`: `false` keeps every group
+  whole, a number sets how much may hang over air, in mm².
+- `overhangs()` and the print layout weigh what hangs over air faster.
+
 ## 0.13.1 (2026-12-02)
 
 Changes:
