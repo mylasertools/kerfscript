@@ -99,7 +99,9 @@ An object stays whole with less than 100 mm² over air, as the lintel of
 a small window or the end of a finger, which print as short bridges. It
 stays whole too where a little hangs under each of many parts, as round
 a globe of layers, and where sharing it out would leave half as much
-over air or more. Parts with `print = "each"` are not shared out. A
+over air or more. Parts with `print = "each"` are not shared out, and
+a part whose tabs pass through a part printed bent stays with it, as
+the bottom of `flex_box()` in its strip: it could not be put in after. A
 model of very many parts that cannot print joined, as a bowl of twisted
 slats, prints as its parts laid flat.
 

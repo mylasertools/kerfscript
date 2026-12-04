@@ -1012,6 +1012,70 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
   // and walls that hold each other's corners up stay together.
   const shared = (group: Group, lay: number[]): Group[] => {
     const { members, bent, name } = group;
+    // Parts that could not be put together once printed stay together: a
+    // part whose material passes through a part printed bent, as the bottom
+    // of a box with its tabs in the slots of the strip bent round it. In
+    // plywood the strip is wrapped round the bottom; printed, it is a
+    // closed loop already
+    const held = new Map<number, number>(members.map((i) => [i, i]));
+    const holder = (i: number) => {
+      while (held.get(i) !== i) i = held.get(i)!;
+      return i;
+    };
+    if (bent)
+      for (const b of members) {
+        if (!all[b].bends?.length) continue;
+        // The bent part where it stands, its slots and holes filled
+        const filled = partBodies(
+          { ...all[b], outline: all[b].outline.filter((r) => area(r) > 0), marks: undefined },
+          all[b].matrix,
+          { ...o, markHeight: 0 },
+          true,
+          cuts,
+          0,
+        );
+        // Inside it: an odd number of its faces are above the point
+        const inside = ([x, y, z]: Vec3) => {
+          const [px, py] = [x + 0.000037, y + 0.000053];
+          let over = 0;
+          for (const { positions: p, indices: ix } of filled)
+            for (let k = 0; k < ix.length; k += 3) {
+              const [u, v, w] = [ix[k] * 3, ix[k + 1] * 3, ix[k + 2] * 3];
+              const [ax, ay] = [p[u], p[u + 1]];
+              const [bx, by] = [p[v] - ax, p[v + 1] - ay];
+              const [cx, cy] = [p[w] - ax, p[w + 1] - ay];
+              const n = bx * cy - by * cx;
+              if (Math.abs(n) < 1e-12) continue;
+              const e = ((px - ax) * cy - (py - ay) * cx) / n;
+              const f = (bx * (py - ay) - by * (px - ax)) / n;
+              if (e < 0 || f < 0 || e + f > 1) continue;
+              if (p[u + 2] + e * (p[v + 2] - p[u + 2]) + f * (p[w + 2] - p[u + 2]) > z) over++;
+            }
+          return over % 2 === 1;
+        };
+        for (const a of members) {
+          if (a === b || holder(a) === holder(b)) continue;
+          const t = all[a].thickness;
+          const bends = all[a].bends;
+          // Points a millimetre apart along its outline, half way through it
+          const passes = all[a].outline.some((ring) =>
+            ring.some(([x0, y0], k) => {
+              const [x1, y1] = ring[(k + 1) % ring.length];
+              const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+              for (let q = 0; q < steps; q++) {
+                const at = (q + 0.5) / steps;
+                const point: Vec3 = [x0 + (x1 - x0) * at, y0 + (y1 - y0) * at, t / 2];
+                if (
+                  inside(apply(all[a].matrix, bends?.length ? bendPoint(bends, t, point) : point))
+                )
+                  return true;
+              }
+              return false;
+            }),
+          );
+          if (passes) held.set(holder(a), holder(b));
+        }
+      }
     const down = (f: number[]) => [f[2], f[6], f[10]].map((v) => v.toFixed(3)).join(',');
     // How much of the parts hangs over air lying in a frame, and of each
     // part: weighed once, as finely as overhangs() does, or roughly, which
@@ -1077,9 +1141,11 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     const FREE = HANGS * 0.9;
     // The parts of a set that hang, lying one way: those with this much
     // over air. A little over air under each of many parts is not helped
-    // by taking any of them off
-    const hung = (set: number[], each: Map<number, number>) =>
-      set.filter((i) => (each.get(i) ?? 0) >= HANGS / 2);
+    // by taking any of them off. What is held with a part goes with it
+    const hung = (set: number[], each: Map<number, number>) => {
+      const some = new Set(set.filter((i) => (each.get(i) ?? 0) >= HANGS / 2).map(holder));
+      return set.filter((i) => some.has(holder(i)));
+    };
     const sum = (set: number[]) => set.reduce((s, i) => s + size(i), 0);
     // The way a set lies: as it lay if nothing hangs then. Else the way
     // that takes the least of it off: of the two ways whose hanging
@@ -1142,9 +1208,13 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     // No more weighing than this for one group, a few seconds of it: the
     // parts not yet shared out then each print alone, flat
     const MOST = 250e6;
-    const alone = (i: number) => ({ set: [i], frame: ways([i])[0] });
+    const alone = (set: number[]) =>
+      [...new Set(set.map(holder))].map((h) => {
+        const lot = set.filter((i) => holder(i) === h);
+        return { set: lot, frame: ways(lot)[0] };
+      });
     const pieces = (set: number[], lay?: number[]): { set: number[]; frame: number[] }[] => {
-      if (work() >= MOST) return set.map(alone);
+      if (work() >= MOST) return alone(set);
       const apart = lots(set);
       if (apart.length > 1) return apart.flatMap((lot) => pieces(lot, lay));
       let rest = apart[0];
@@ -1153,10 +1223,15 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
       while (lying.area >= FREE && rest.length > 1 && work() < MOST) {
         let gone = hung(rest, lying.each);
         if (!gone.length) break;
-        if (gone.length === rest.length)
-          gone = [
-            gone.reduce((x, y) => ((lying.each.get(y) ?? 0) > (lying.each.get(x) ?? 0) ? y : x)),
-          ];
+        // All of it hangs: the part with most over air goes, with what is
+        // held with it, unless that is all of it too
+        if (gone.length === rest.length) {
+          const worst = gone.reduce((x, y) =>
+            (lying.each.get(y) ?? 0) > (lying.each.get(x) ?? 0) ? y : x,
+          );
+          gone = rest.filter((i) => holder(i) === holder(worst));
+          if (gone.length === rest.length) break;
+        }
         const taken = gone;
         off.push(...taken);
         rest = rest.filter((i) => !taken.includes(i));
@@ -1174,7 +1249,7 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
         lying = lie(rest, lying.frame, false);
       }
       if (work() >= MOST && lying.area >= FREE && hung(rest, lying.each).length)
-        return [...rest.map(alone), ...pieces(off)];
+        return [...alone(rest), ...pieces(off)];
       return [{ set: rest, frame: lying.frame }, ...(off.length ? pieces(off) : [])];
     };
     const out = pieces(

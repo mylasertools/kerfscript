@@ -699,6 +699,31 @@ part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([6
   );
 });
 
+test('a part with its tabs through a part printed bent prints with it', () => {
+  // The strip of a flex box is bent round its bottom, the bottom's tabs in
+  // its slots: printed apart, the bottom could not be put in the loop
+  const r = render(`use <kerf/hinge>
+$thickness = 3;
+flex_box([80, 60, 40], r = 15);`);
+  const bodies = meshBodies(r, { layout: 'print' });
+  const objects = [...new Set(bodies.map((b) => b.instance))].map((i) => ({
+    object: bodies.find((b) => b.instance === i).object,
+    parts: bodies.filter((b) => b.instance === i && b.kind === 'part').map((b) => b.name),
+  }));
+  assert.deepEqual(
+    objects.map((o) => [o.object, o.parts.sort().join(' ')]),
+    [
+      ['box', 'bottom side'],
+      ['lid', 'lid lid insert'],
+    ],
+  );
+  // It hangs over air inside the strip, and says so
+  assert.deepEqual(
+    overhangs(bodies).map((o) => [o.object, o.parts]),
+    [['box', ['bottom']]],
+  );
+});
+
 test('a mark on a face next to the bed does not lift the object off it', () => {
   // The wall reaches a hundredth of a millimetre lower than the bottom, so
   // the bottom's back face is just off the bed: its engraving cannot print

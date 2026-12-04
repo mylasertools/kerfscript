@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Fixes:
+
+- In the print layout a part whose tabs pass through a part printed
+  bent stays with it. The bottom of `flex_box()` printed apart from the
+  strip bent round it since 0.13.2, and could not be put into the strip,
+  which prints as a closed loop: the two are one object again, and it is
+  listed as hanging over air inside the strip, as before 0.13.2.
+
 ## 0.13.2 (2026-12-03)
 
 New:
