@@ -704,7 +704,7 @@ test('a mark on a face next to the bed does not lift the object off it', () => {
   // the bottom's back face is just off the bed: its engraving cannot print
   const r = render(`$thickness = 3;
 $print = "cup";
-part("bottom", at = [0, 0, 0.01]) { rect([60, 40]); engrave(side = "back") translate([10, 10]) rect([20, 10]); }
+part("bottom", print_on = "back", at = [0, 0, 0.01]) { rect([60, 40]); engrave(side = "back") translate([10, 10]) rect([20, 10]); }
 part("wall", at = [0, 3, 0], rotate = [90, 0, 0]) rect([60, 30]);`);
   const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6 });
   const low = (b) => Math.min(...b.positions.filter((_, k) => k % 3 === 2));
