@@ -347,7 +347,7 @@ part("Post", stack = 3, at = [100, 0, 0]) { rect([10, 10]); engrave() translate(
       ['Post', 4],
     ],
   );
-  const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6 });
+  const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6, split: false });
   for (const b of bodies) assert.equal(openEdges(b), 0, b.name);
   const z = (name, kind = 'part') =>
     bodies.filter((b) => b.name === name && b.kind === kind).map((b) => box(b).map((v) => v[2]));
@@ -403,9 +403,16 @@ part("Post", stack = 3, at = [100, 0, 0]) { rect([10, 10]); engrave() translate(
   // the hill's 36 x 16 less the house's 10 x 10
   assert.equal(area(bodies.find((b) => b.name === 'Hill engrave')), 36 * 16 - 100);
 
-  const zip = Buffer.from(toModel(r, '3mf', { layout: 'print' })).toString('latin1');
-  const model = zip.slice(zip.indexOf('<?xml', zip.indexOf('3D/3dmodel.model')));
-  assert.equal((model.match(/<item /g) ?? []).length, 2);
+  const items = (options) => {
+    const zip = Buffer.from(toModel(r, '3mf', options)).toString('latin1');
+    const model = zip.slice(zip.indexOf('<?xml', zip.indexOf('3D/3dmodel.model')));
+    return (model.match(/<item /g) ?? []).length;
+  };
+  assert.equal(items({ layout: 'print', split: false }), 2);
+  // To print without supports the standee is two objects: the base with
+  // the strip under it, and the hill with its house
+  assert.equal(items({ layout: 'print' }), 3);
+  assert.deepEqual(overhangs(meshBodies(r, { layout: 'print' })), []);
 });
 
 test('the print layout makes a bent part bent, with what is glued on it, and a model with nothing placed flat', () => {
@@ -690,6 +697,20 @@ part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([6
     render('$print = true; part("x", at = [0, 0, 0]) rect(5);').assembly[0].print,
     undefined,
   );
+});
+
+test('a mark on a face next to the bed does not lift the object off it', () => {
+  // The wall reaches a hundredth of a millimetre lower than the bottom, so
+  // the bottom's back face is just off the bed: its engraving cannot print
+  const r = render(`$thickness = 3;
+$print = "cup";
+part("bottom", at = [0, 0, 0.01]) { rect([60, 40]); engrave(side = "back") translate([10, 10]) rect([20, 10]); }
+part("wall", at = [0, 3, 0], rotate = [90, 0, 0]) rect([60, 30]);`);
+  const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6 });
+  const low = (b) => Math.min(...b.positions.filter((_, k) => k % 3 === 2));
+  assert.ok(Math.abs(Math.min(...bodies.filter((b) => b.kind === 'part').map(low))) < 1e-6);
+  assert.ok(bodies.every((b) => low(b) > -1e-6));
+  assert.deepEqual(overhangs(bodies), []);
 });
 
 test('a print group that would need support prints as a few objects that do not', () => {

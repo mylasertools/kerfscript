@@ -36,6 +36,13 @@ const LEDGE = 1.5;
 // Most columns an object is cut into
 const MAX_COLUMNS = 250_000;
 
+// How much weighing has been done: the columns looked at, the faces tried
+// against them and the columns looked to for a hold, all told
+let weighed = 0;
+/** The weighing done so far, in steps: the same for the same objects on any
+ * machine, to stop a search that takes too long */
+export const weighingDone = () => weighed;
+
 /** The objects of a model laid out to 3D print (meshBodies() with layout
  * "print") that hang over air: solid above the bed with nothing of the
  * object under it, steeper than `angle` from upright. A bridge between two
@@ -120,6 +127,7 @@ function objectOverhang(
       const j0 = Math.max(0, Math.floor((Math.min(ay, ay + by, ay + dy) - y0) / r - 0.6));
       const j1 = Math.min(ny - 1, Math.ceil((Math.max(ay, ay + by, ay + dy) - y0) / r));
       const dir = nz < 0 ? 1 : -1;
+      if (i1 >= i0 && j1 >= j0) weighed += (i1 - i0 + 1) * (j1 - j0 + 1);
       for (let i = i0; i <= i1; i++)
         for (let j = j0; j <= j1; j++) {
           const px = cx(i) - ax;
@@ -138,6 +146,7 @@ function objectOverhang(
   // The hits column by column, in the order they were found: where each
   // column's begin, and which they are
   const count = nx * ny;
+  weighed += count;
   const first = new Int32Array(count + 1);
   for (const c of hitColumn) first[c + 1]++;
   for (let c = 0; c < count; c++) first[c + 1] += first[c];
@@ -206,6 +215,7 @@ function objectOverhang(
         // lower and comes up to no further below than the steepest
         // printable slope drops over the distance
         let held = false;
+        weighed += (2 * near + 1) ** 2;
         for (let di = -near; di <= near && !held; di++)
           for (let dj = -near; dj <= near && !held; dj++) {
             if (!di && !dj) continue;

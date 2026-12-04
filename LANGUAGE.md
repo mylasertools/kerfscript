@@ -348,8 +348,7 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     face of one of its biggest parts that needs clearly less support. A
     group that needs support whichever way it lies prints as a few
     objects that do not, each named after the group and its biggest
-    part. A
-    part glued on another prints with it unless it has a print name of
+    part. A part glued on another prints with it unless it has a print name of
     its own. `print = "each"` prints every copy of the part as an object
     of its own, joined only with the same copy of other parts with
     `print = "each"` that touch it: copy 3 of a chess piece's base with
