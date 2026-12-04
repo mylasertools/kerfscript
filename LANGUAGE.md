@@ -212,6 +212,7 @@ module hang_hole(d = 5) {
 | `$join_lines`     | `false`       | join lines that meet end to end and order them nearest first, for less travel                          |
 | `$min_width`      | `1.5`         | warn where a part's material is narrower than this; `0` turns it off                                   |
 | `$knob`           | `12`          | the size of the jigsaw knobs joining the pieces of a split part                                        |
+| `$view`           |               | at the top level: a flat picture shows the design `"assembled"` or `"apart"`; never a setting          |
 | `$stands`         | `false`       | `true` for a model meant to stand: it warns if its weight's centre is not over what it stands on       |
 | `$density`        | `0.6`         | the parts' density in g/cm³ for that check, plywood's by default                                       |
 | `$knob_clearance` | `0.15`        | the room between a knob and its socket                                                                 |
@@ -345,7 +346,9 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     the face away from the rest of it, so the cup stands on its bottom
     however the box is placed; if that would hang over air, it lies on a
     face of one of its biggest parts that needs clearly less support. A
-    part glued on another prints with it unless it has a print name of
+    group that needs support whichever way it lies prints as a few
+    objects that do not, each named after the group and its biggest
+    part. A part glued on another prints with it unless it has a print name of
     its own. `print = "each"` prints every copy of the part as an object
     of its own, joined only with the same copy of other parts with
     `print = "each"` that touch it: copy 3 of a chess piece's base with

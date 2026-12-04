@@ -156,6 +156,9 @@ export interface RenderResult {
   // The stages of opening the model, from hinge() and slide(), in order:
   // a numbered stage by its number, a named one by its name
   stages: string[];
+  // $view at the top level: how a flat picture of the design shows it,
+  // put together or as its parts laid apart. Not set, the viewer chooses
+  view?: 'assembled' | 'apart';
 }
 
 const perimeter = (p: [number, number][], closed: boolean) => {
@@ -1063,6 +1066,10 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
   );
   const svg = single ? single.svg : toSvg(stacked, width, height, layerList);
   const paths = single ? single.paths : layerPaths(stacked, layerList);
+  const fileView = g('$view');
+  const view = fileView === 'assembled' || fileView === 'apart' ? fileView : undefined;
+  if (fileView !== undefined && !view)
+    warnings.push('$view must be "assembled" or "apart"; it is left for the viewer to choose.');
 
   return {
     sheets,
@@ -1081,6 +1088,7 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
     lights: res.lights,
     steps: res.steps,
     stages: res.stages,
+    ...(view && { view }),
   };
 }
 

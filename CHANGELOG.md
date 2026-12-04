@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.13.2 (2026-12-03)
+
+New:
+
+- `$view = "assembled"` or `$view = "apart"` at the top level of a
+  program says how a flat picture of the design shows it: put together,
+  as a layered ornament looks best, or as its parts laid apart, as a box
+  does. `render()` gives it as `view`; without it the field is not
+  there and the viewer chooses. Like `$print` it is never a setting.
+  The files to cut and the 3D files are the same either way.
+
+Changes:
+
+- In the print layout (`--print`, `layout: "print"`) an object of several
+  parts that would need supports whichever way it lies, a print group or
+  a part with what is glued on it, prints as a few objects that do not.
+  A cabinet closed by its front used to be one object with a panel over
+  air: now its carcass and shelves are one object, lying on the back,
+  and the front another. The object is laid the way that keeps the most
+  of it whole, the parts that hang over air then are taken off with what
+  they hold, and those print together where they touch. The objects are
+  named after the group and their biggest part, as "cabinet - Back". An
+  object with less than 100 mm² over air, as the lintel of a small
+  window, stays whole, and so does every object that already printed
+  without supports and parts with `print = "each"`. `meshBodies()` and
+  `toModel()` take `split`: `false` keeps every object whole, a number
+  sets how much may hang over air, in mm².
+- In the print layout an object no longer stands off the bed on its
+  engraving. A mark on a face turned down and nearer the bed than the
+  mark is high, as under a panel a hundredth of a millimetre above the
+  lowest edge, used to be made under the bed, which lifted the whole
+  object by the mark's height (0.6 mm with `--print`) and left all of it
+  over air. Such marks are left out, as marks on the bed face are.
+- In the print layout a part that bends on a living hinge, in a print
+  group, is tried standing on its edge too, where it used to be tried
+  only on the faces of the group's parts.
+- The print layout finds how an object lies faster, most of all for
+  models with much engraving, and `overhangs()` is faster.
+
 ## 0.13.1 (2026-12-02)
 
 Changes:
