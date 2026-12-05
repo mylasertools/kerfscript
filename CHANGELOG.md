@@ -93,6 +93,8 @@ Changes:
 
 Fixes:
 
+- `halved_pair()` given only its profile, with no art, no longer warns
+  that it uses `children(1)` but was given one child.
 - Two paint layers that overlap on a part's face no longer show as a
   dark, flickering patch in 3D views and the print layout: the layer the
   part uses later covers the earlier one, as paint would.

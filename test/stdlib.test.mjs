@@ -582,6 +582,10 @@ part("floor", at = [-30, -30, -3], slots = ["tree front", "tree side"]) square(6
     () => render(`${lib}halved_pair("t", cap = 30, feet = [0]) tree();`),
     /foot at x = 0 runs into its slot/,
   );
+  // The profile alone, with no art, makes no warning about a missing child
+  const plain = render(`${lib}halved_pair("tree", cap = 30, feet = [[-10, 4], [10, 4]]) tree();`);
+  assert.deepEqual(plain.warnings, []);
+  assert.ok(!piece(plain, 'tree front').engrave);
   // Uncapped, the side's slot from above would cut off the point
   assert.throws(() => render(`${lib}halved_pair("t") tree();`), /the side is narrower/);
 });
