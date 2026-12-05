@@ -1,6 +1,6 @@
 // Copyright (c) 2026 MyLaserTools. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-MyLaserTools-Commercial
 
-import { HIDDEN, HINGE, linesOn, type Poly } from './geometry.js';
+import { cornerReliefs, HIDDEN, HINGE, linesOn, type Poly } from './geometry.js';
 import { joinLines } from './plot.js';
 import {
   bendRuns,
@@ -344,6 +344,15 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
   rideFirst(parts, mode, warnings);
   cutSlots(parts, mode, warnings, res.hardware);
   cutHalvings(parts, mode, warnings);
+  // Reliefs in the inside corners, the slots' too
+  for (const p of parts) {
+    if (!p.relief) continue;
+    const material = union(
+      [...p.layers].filter(([k]) => mode(k) === 'cut').flatMap(([, l]) => l.regions),
+    );
+    const reliefs = cornerReliefs(material, p.relief);
+    if (reliefs.length) p.layers = holed(p.layers, reliefs);
+  }
 
   const infos: PartInfo[] = [];
   const analysis: RenderAnalysis | undefined = options.analysis

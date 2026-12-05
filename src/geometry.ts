@@ -42,6 +42,8 @@ export interface PartShape {
   // How many separate pieces it is meant to cut into, or "any": a part of
   // loose pieces, as a pair of eyes, without a warning
   pieces?: number | 'any';
+  // Round reliefs this big in its inside corners, cut after its slots
+  relief?: number;
   placements?: Placement[];
   // Glued layers per placement, stacked along the part's own z
   stack?: number;
@@ -623,6 +625,60 @@ export function area(p: Poly): number {
   for (let i = 0, j = p.length - 1; i < p.length; j = i++)
     a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]);
   return -a / 2;
+}
+
+/** Round reliefs for the inside corners of `material` (rings as union()
+ * gives them, the material on the left of each): a circle of radius `r`
+ * through each corner that turns by `turn` degrees or more, its centre on
+ * the bisector into the material, so a square corner pushed into it seats
+ * and a brittle sheet does not crack from the corner. Curves, made of many
+ * small turns, get none. */
+export function cornerReliefs(material: Poly[], r: number, turn = 60): Poly[] {
+  if (!(r > 0)) return [];
+  const out: Poly[] = [];
+  const sides = 16;
+  const least = Math.sin((turn * Math.PI) / 180);
+  for (const ring of material) {
+    const n = ring.length;
+    if (n < 3) continue;
+    for (let i = 0; i < n; i++) {
+      const p = ring[(i + n - 1) % n];
+      const v = ring[i];
+      const q = ring[(i + 1) % n];
+      let ax = v[0] - p[0],
+        ay = v[1] - p[1],
+        bx = q[0] - v[0],
+        by = q[1] - v[1];
+      const la = Math.hypot(ax, ay),
+        lb = Math.hypot(bx, by);
+      if (la < 1e-9 || lb < 1e-9) continue;
+      ax /= la;
+      ay /= la;
+      bx /= lb;
+      by /= lb;
+      // A right turn, the material on the left: an inside corner. Its turn
+      // from the sine, or past 90 degrees from the cosine
+      const cross = ax * by - ay * bx;
+      const dot = ax * bx + ay * by;
+      if (!(cross < 0) || (-cross < least && dot > 0)) continue;
+      let ux = ax - bx,
+        uy = ay - by;
+      const lu = Math.hypot(ux, uy);
+      ux /= lu;
+      uy /= lu;
+      const cx = v[0] + ux * r,
+        cy = v[1] + uy * r;
+      const c: Poly = [];
+      for (let k = 0; k < sides; k++) {
+        const t = (2 * Math.PI * k) / sides;
+        // A little bigger than r, so its flats still reach the corner
+        const R = r / Math.cos(Math.PI / sides);
+        c.push([cx + R * Math.cos(t), cy + R * Math.sin(t)]);
+      }
+      out.push(c);
+    }
+  }
+  return out;
 }
 
 /** The area of regions (holes counting against it) and their centroid. */

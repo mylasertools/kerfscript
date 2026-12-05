@@ -485,6 +485,17 @@ export const SIGNATURES: Signature[] = [
     doc: 'Close narrow gaps between and in the areas of the children',
   },
   {
+    name: 'relief',
+    kind: 'module',
+    params: [
+      p('r', 'The radius of each relief', '0.5'),
+      p('angle', 'Only corners that turn by this many degrees or more', '60'),
+    ],
+    children: true,
+    section: 'Combining',
+    doc: 'A round relief in each inside corner of the children, so a square corner pushed in seats and brittle sheet does not crack there',
+  },
+  {
     name: 'stroke',
     kind: 'module',
     params: [p('width', 'Width of the area around each line', '1')],
@@ -642,6 +653,11 @@ export const SIGNATURES: Signature[] = [
       named(
         'print_on',
         'Laid out to 3D print, the object this part is in lies on it: true on its face away from the rest of the object, or on its "back" or "front" face',
+      ),
+      named(
+        'relief',
+        'Round reliefs this big in its inside corners, the corners of its slots included, so square tabs seat and acrylic does not crack there',
+        '0',
       ),
       named(
         'print_whole',

@@ -213,6 +213,7 @@ module hang_hole(d = 5) {
 | `$label_parts`    | `false`       | engrave each part's number on its back face, as in the parts list and steps                            |
 | `$join_lines`     | `false`       | join lines that meet end to end and order them nearest first, for less travel                          |
 | `$min_width`      | `1.5`         | warn where a part's material is narrower than this; `0` turns it off                                   |
+| `$relief`         | `0`           | round reliefs this big in every part's inside corners, slots too; a part's `relief =` wins             |
 | `$knob`           | `12`          | the size of the jigsaw knobs joining the pieces of a split part                                        |
 | `$view`           |               | at the top level: a flat picture shows the design `"assembled"` or `"apart"`; never a setting          |
 | `$front`          |               | at the top level: the side the front is on, `"-y"`, `"+y"`, `"-x"` or `"+x"`; never a setting          |
@@ -368,6 +369,10 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     every part made inside them; at the top level of a program `$print`
     names every part in it, wherever the line is, and is never a
     setting. A glued part still goes with its host.
+  - `relief = 0.3`: a round relief in every inside corner of the part,
+    the corners of its slots and finger joints included, so square tabs
+    seat and acrylic does not crack from a sharp corner. `$relief` sets
+    it for every part.
   - `print_on = true`: laid out to 3D print, the object this part is in
     lies on it, on its face away from the rest, as a shelf unit on its
     back panel or a stool upside down on its seat. `"back"` or
@@ -520,6 +525,7 @@ playground, the command line and `kerfscript.wasm` have `Atkinson`
 | `join_islands(width = 1)`                              | joins every separate piece of the material to the nearest other piece with a strip `width` wide, until it is one piece                  |
 | `largest(n = 1)`                                       | keeps the `n` biggest connected pieces of the material, dropping crumbs; marks stay as drawn                                            |
 | `close(r = 0.5, sharp = false)`                        | closes gaps and notches narrower than `2 r`, keeping the outline; it rounds inside corners to `r` unless `sharp = true`                 |
+| `relief(r = 0.5, angle = 60)`                          | a round relief in each inside corner turning by `angle`° or more, for a square corner to seat; curves get none                          |
 | `pattern(spacing, stagger = 0, whole = false)`         | repeats its first child over the area of the others, clipped at the edge; `whole = true` leaves out the copies the edge would clip      |
 | `hatch(angle = 45, pitch = 5, width)`                  | parallel lines across the children's area, or stripes `width` wide                                                                      |
 | `flow(field, spacing = 2, step, min_length, seed = 1)` | evenly spaced lines following `field(p)` (degrees, a vector, or `undef` to stop) across the children's area; see [Plotting](#plotting)  |

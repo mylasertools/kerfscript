@@ -5,6 +5,7 @@ import { argumentWork, bindArgs, FUNCTIONS, givenTwice } from './functions.js';
 import {
   area,
   clipLines,
+  cornerReliefs,
   difference,
   emptyShape,
   HIDDEN,
@@ -2815,6 +2816,16 @@ export class Evaluator {
           parts: shape.parts.map((p) => ({ ...p, layers: each(p.layers) })),
         };
       },
+      // Round reliefs in the inside corners, for square corners to seat
+      relief: (c) => {
+        const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'relief', 'r');
+        if (!(r > 0)) throw new Error('relief() needs r above 0');
+        const turn = this.num(this.arg(c.args, 'angle', 1, 60), 'relief', 'angle');
+        return mapLayers(c.children(), (l) => {
+          const all = union(l.regions);
+          return { regions: difference(all, cornerReliefs(all, r, turn)), lines: l.lines };
+        });
+      },
       // Closes gaps and notches narrower than 2 r, keeping the outline
       close: (c) => {
         const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'close', 'r');
@@ -3052,6 +3063,13 @@ export class Evaluator {
             `pieces must be a whole number, 1 or more, or "any", got ${show(piecesArg)}`,
           );
         const piecesWanted = piecesArg as number | 'any' | undefined;
+        // relief = r: round reliefs in the inside corners, slots included
+        const reliefArg = this.arg(c.args, 'relief', -1) ?? this.dyn(c.env, '$relief');
+        const relief =
+          reliefArg === undefined || reliefArg === false || reliefArg === 0
+            ? 0
+            : this.num(reliefArg, 'part', 'relief');
+        if (relief < 0) throw new Error('relief must be 0 or more');
         if (placements && (framed || stack > 1))
           placements = placements.flatMap((pl) => {
             const m =
@@ -3188,6 +3206,7 @@ export class Evaluator {
             ...(printOn && { printOn }),
             ...(printWhole && { printWhole }),
             ...(piecesWanted !== undefined && { pieces: piecesWanted }),
+            ...(relief > 0 && { relief }),
             // A mirrored copy hangs from the mirror of the point
             ...(hang && { hang: flip ? { ...hang, at: [-hang.at[0], hang.at[1]] as Pt } : hang }),
             ...(split && { split }),

@@ -42,6 +42,10 @@ New:
 - `kerf/layout`: `around(n, r)` sets its children round a circle, each
   facing out, with `$around` the copy's number; `around_width(n, r)` is
   how wide flat panels are to meet edge to edge.
+- Corner relief: `part(relief = 0.3)` cuts a round relief in every inside
+  corner of a part, the corners of its slots and finger joints included,
+  so square tabs seat and acrylic does not crack from a sharp corner.
+  `$relief` sets it for every part, and `relief(r)` does it to any shape.
 - `warn(...)` adds a warning of your own to the ones the renderer gives,
   so a library can say that a size is unwise without stopping.
 - A placed part that touches nothing warns: no other part, no hardware
