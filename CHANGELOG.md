@@ -45,6 +45,11 @@ New:
   `stitch_holes()` along a path or round an outline for leather, and
   `mount_holes(name)` for fans (40 to 140 mm), VESA mounts, NEMA 17 and 23
   motors, Raspberry Pi and Arduino boards.
+- `kerf/holders`: `holder()`, two plates and two sides for pens, brushes,
+  bits or jars, with the holes you draw; `tiers()`, stepped shelves for
+  spices or figures; `led_base()`, a layered base with a slot for an
+  edge-lit panel over a channel for an LED strip; and `comb()`, a board of
+  open slots for cables, earrings or records.
 - `voronoi(points, box)` returns the cell of each point as a polygon.
 - `kerf/layout`: `around(n, r)` sets its children round a circle, each
   facing out, with `$around` the copy's number; `around_width(n, r)` is
@@ -52,7 +57,7 @@ New:
 - Corner relief: `part(relief = 0.3)` cuts a round relief in every inside
   corner of a part, the corners of its slots and finger joints included,
   so square tabs seat and acrylic does not crack from a sharp corner.
-  `$relief` sets it for every part, and `relief(r)` does it to any shape.
+  `$relief` sets it for every part, and `corner_relief(r)` does it to any shape.
 - `warn(...)` adds a warning of your own to the ones the renderer gives,
   so a library can say that a size is unwise without stopping.
 - A placed part that touches nothing warns: no other part, no hardware

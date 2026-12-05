@@ -2817,10 +2817,10 @@ export class Evaluator {
         };
       },
       // Round reliefs in the inside corners, for square corners to seat
-      relief: (c) => {
-        const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'relief', 'r');
-        if (!(r > 0)) throw new Error('relief() needs r above 0');
-        const turn = this.num(this.arg(c.args, 'angle', 1, 60), 'relief', 'angle');
+      corner_relief: (c) => {
+        const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'corner_relief', 'r');
+        if (!(r > 0)) throw new Error('corner_relief() needs r above 0');
+        const turn = this.num(this.arg(c.args, 'angle', 1, 60), 'corner_relief', 'angle');
         return mapLayers(c.children(), (l) => {
           const all = union(l.regions);
           return { regions: difference(all, cornerReliefs(all, r, turn)), lines: l.lines };

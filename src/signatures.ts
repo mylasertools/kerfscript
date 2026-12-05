@@ -485,7 +485,7 @@ export const SIGNATURES: Signature[] = [
     doc: 'Close narrow gaps between and in the areas of the children',
   },
   {
-    name: 'relief',
+    name: 'corner_relief',
     kind: 'module',
     params: [
       p('r', 'The radius of each relief', '0.5'),

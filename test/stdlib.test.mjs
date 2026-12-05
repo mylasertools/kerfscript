@@ -754,3 +754,37 @@ test('stitch holes divide a path evenly and go round an outline inset', () => {
   );
   assert.deepEqual(plate.warnings, []);
 });
+
+// kerf/holders
+
+test('holders, tiers and a lit base go together without warnings', () => {
+  const r = render(`use <kerf/holders>
+$thickness = 3;
+holder([160, 60], 60) for (i = [0:5]) translate([20 + i * 24, 30]) circle(d = 12);
+place(at = [0, 100, 0]) tiers(3, 30, 40, 200);
+place(at = [0, 300, 0]) led_base(150, panel = 5) rect([150, 100], r = 6);
+part("comb", at = [250, 0, 0]) comb(8);`);
+  assert.deepEqual(r.warnings, []);
+  const qty = Object.fromEntries(r.parts.map((p) => [p.name, p.qty]));
+  assert.deepEqual(qty, {
+    'Holder top': 1,
+    'Holder base': 1,
+    'Holder side': 2,
+    'Tiers side': 2,
+    'Tiers shelf': 3,
+    'Tiers back': 1,
+    'Sign floor': 1,
+    'Sign channel': 2,
+    'Sign slot': 2,
+    Sign: 1,
+    comb: 1,
+  });
+  // The panel is on its own sheet thickness, the base on $thickness
+  assert.equal(r.parts.find((p) => p.name === 'Sign').thickness, 5);
+  assert.equal(r.parts.find((p) => p.name === 'Sign slot').thickness, 3);
+  // The sides and plates have slots cut for each other
+  assert.ok(r.parts.find((p) => p.name === 'Holder top').cutLength > 160 * 2 + 60 * 2 + 6 * 37);
+  assert.deepEqual(size(r, 'comb'), [108, 50]);
+  assert.deepEqual(render('use <kerf/holders>\necho(comb_width(8));').echoes, ['108']);
+  assert.throws(() => render('use <kerf/holders>\nled_base(100, layers = 3);'), /4 layers or more/);
+});

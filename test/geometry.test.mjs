@@ -514,15 +514,15 @@ test('relief rounds out inside corners, slots included, and leaves curves alone'
   // outside corners none
   const notch = 'difference() { square([40, 30]); translate([10, 20]) square([20, 10]); }';
   const plain = area(notch);
-  const relieved = area(`relief(0.5) ${notch}`);
+  const relieved = area(`corner_relief(0.5) ${notch}`);
   assert.ok(plain - relieved > 2 * 0.4 && plain - relieved < 2 * Math.PI * 0.25 + 0.2);
   // A slot: four corners
   const slot = 'difference() { square([40, 30]); translate([10, 10]) square([20, 5]); }';
-  const lost = area(slot) - area(`relief(0.5) ${slot}`);
+  const lost = area(slot) - area(`corner_relief(0.5) ${slot}`);
   assert.ok(lost > 4 * 0.4 && lost < 4 * Math.PI * 0.25 + 0.4);
   // A plain square and a circle have no inside corners
-  assert.equal(area('relief(0.5) square(20)'), area('square(20)'));
-  assert.equal(area('relief(0.5) circle(10)'), area('circle(10)'));
+  assert.equal(area('corner_relief(0.5) square(20)'), area('square(20)'));
+  assert.equal(area('corner_relief(0.5) circle(10)'), area('circle(10)'));
   // On a part, the slots cut for other parts get them too, and $relief
   // sets it for every part
   const slotted = (pre, opt) =>
@@ -534,5 +534,8 @@ part("rail", at = [10, 20, -5], rotate = [90, 0, 0]) rect([40, 15]);`).sheets[0]
   assert.ok(corners(slotted('', ', relief = 0.4')) >= bare + 4 * 15);
   assert.equal(corners(slotted('\n$relief = 0.4;', '')), corners(slotted('', ', relief = 0.4')));
   assert.equal(corners(slotted('\n$relief = 0.4;', ', relief = 0')), bare);
-  assert.throws(() => render('part("a") relief(0) square(5);'), /relief\(\) needs r above 0/);
+  assert.throws(
+    () => render('part("a") corner_relief(0) square(5);'),
+    /relief\(\) needs r above 0/,
+  );
 });

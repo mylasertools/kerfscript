@@ -38,6 +38,7 @@ show each module's description when you hover over it.
 | [`kerf/patterns`](#patterns)       | Openwork and textures: hexagons, circles, bricks, voronoi      |
 | [`kerf/layout`](#layout)           | Parts set out round a circle, facing out                       |
 | [`kerf/scales`](#scales)           | Ticks and numbers for rulers, dials, gauges and clock faces    |
+| [`kerf/holders`](#holders)         | Pen holders, combs, stepped tiers and lit bases for signs      |
 | [`kerf/holes`](#holes)             | Pegboard grids, stitching, and fan, board and motor mounts     |
 | [`kerf/sizes`](#sizes)             | Paper, card and photo sizes                                    |
 | [`kerf/symbols`](#symbols)         | 867 pictograms by name                                         |
@@ -1346,6 +1347,64 @@ names, as `mount_names()` lists them:
 hole and `mount_bore(name)` the bore, 0 for none; `mount_entry(name)`
 is the table's entry. Check a board you have against its maker's
 drawing: hole positions are those of the reference designs.
+
+## Holders
+
+`use <kerf/holders>`
+
+Racks, holders and stands for a workshop, a desk or a craft stall. Each
+makes its parts and puts them together, the joints cut where the parts
+pass through each other. Laid out to 3D print, each is one object.
+
+```kerf
+use <kerf/holders>
+
+$thickness = 3;
+// Six pens in a row
+holder([160, 60], 60) for (i = [0:5]) translate([20 + i * 24, 30]) circle(d = 12);
+// A spice rack of three tiers, set behind it
+place(at = [0, 100, 0]) tiers(3, rise = 30, run = 40, width = 200);
+```
+
+### `comb(count = 6, slot = 4, depth = 30, pitch = 12, height = 50, margin = 10, r = 2)`
+
+A board `height` tall with `count` open slots `slot` wide and `depth`
+deep down from its top edge, `pitch` apart and `margin` from each end,
+their bottoms round: for cables, earrings, thread, records, tablets,
+plates and coasters. It is a shape, from x = 0 and y = 0 up, to put in a
+part of your own. `comb_width(count, slot, pitch, margin)` is how wide it
+comes out.
+
+### `holder(size = [160, 60], height = 60, margin = 5, r = 3, name = "Holder")`
+
+Two plates `size` across, `height` apart from the bottom of the base to
+the top of the top plate, joined by a side at each end, `margin` in from
+the ends, with tabs through both plates. The children are the holes in
+the top plate, drawn on it with [0, 0] at its corner, for pens, brushes,
+bits, test tubes, spice jars or nail polish; the base stops what goes
+through. The parts are `name` top, `name` base and `name` side (2).
+
+### `tiers(n = 3, rise = 30, run = 40, width = 200, name = "Tiers")`
+
+Stepped tiers: `n` shelves `run` deep, each `rise` above the one in
+front of it, between two stepped sides, `width` wide in all, with a back
+as tall as the top tier. Each shelf sits a thickness under the top of its
+step, so a rail of the side runs above it; the shelves and the back have
+tabs through slots in the sides. The front is on y = 0. The parts are
+`name` side (2), `name` shelf (n) and `name` back.
+
+### `led_base(width = 150, size, panel = 3, strip = 10, layers = 5, ledge = 6, clearance = 0.15, r = 4, name = "Sign")`
+
+A lit base for an edge-lit sign: a panel `panel` thick and `width` wide
+stands in a slot in a stack of `layers` sheets, over a channel for an LED
+strip `strip` wide, with a notch at the back for its cable. The top two
+layers hold the panel and those under them the strip; the panel's bottom
+corners rest on the ends of the channel, `ledge` long. The base is
+`size` across, by default 30 mm longer than the panel and 40 mm deep. The
+children are the panel's drawing, `width` wide with its bottom edge on
+y = 0 from x = 0: engrave it, often on the back, to catch the light. The
+panel is its own part, `name`, on a sheet `panel` thick; the base is
+`name` floor, `name` channel and `name` slot, glued in a stack.
 
 ## Patterns
 
