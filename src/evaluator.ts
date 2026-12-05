@@ -3036,6 +3036,11 @@ export class Evaluator {
           printOnArg === true
             ? 'auto'
             : ((printOnArg || undefined) as 'back' | 'front' | undefined);
+        // print_whole = true: its print object is never shared out
+        const printWholeArg = this.arg(c.args, 'print_whole', -1);
+        if (printWholeArg !== undefined && typeof printWholeArg !== 'boolean')
+          throw new Error(`print_whole must be true or false, got ${show(printWholeArg)}`);
+        const printWhole = printWholeArg === true;
         // pieces = 2, or "any": the part is meant to be loose pieces
         const piecesArg = this.arg(c.args, 'pieces', -1);
         if (
@@ -3181,6 +3186,7 @@ export class Evaluator {
             ...(paint && { paint }),
             ...(print && { print }),
             ...(printOn && { printOn }),
+            ...(printWhole && { printWhole }),
             ...(piecesWanted !== undefined && { pieces: piecesWanted }),
             // A mirrored copy hangs from the mirror of the point
             ...(hang && { hang: flip ? { ...hang, at: [-hang.at[0], hang.at[1]] as Pt } : hang }),

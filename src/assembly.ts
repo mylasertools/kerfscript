@@ -44,6 +44,8 @@ export interface AssemblyPart {
   print?: string;
   // Its print object lies on this part's back or front face
   printOn?: 'back' | 'front' | 'auto';
+  // Its print object stays whole, even where it needs supports
+  printWhole?: boolean;
   matrix: number[];
   outline: Poly[];
   placed: boolean;

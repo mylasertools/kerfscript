@@ -643,6 +643,11 @@ export const SIGNATURES: Signature[] = [
         'print_on',
         'Laid out to 3D print, the object this part is in lies on it: true on its face away from the rest of the object, or on its "back" or "front" face',
       ),
+      named(
+        'print_whole',
+        'Laid out to 3D print, the object this part is in stays one object, even where it needs supports',
+        'false',
+      ),
     ],
     children: true,
     section: 'Parts and sheets',

@@ -50,6 +50,9 @@ New:
   to lie loose, or held by hardware that is not drawn.
 - `$paint = false` leaves a design unpainted: `paint =` on parts and
   paint layers draw nothing, so one setting switches the finish.
+- `part(print_whole = true)` keeps the print object the part is in whole,
+  with supports, where the print layout would share it out. On the
+  command line, `--whole` with `--print` does so for every object.
 - `layer(name, side = "both")` paints a paint layer's area on both faces
   of a part, for a flag or a hanging sign seen from either side.
 - A menu label can be in quotes, to hold a comma or a colon:

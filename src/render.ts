@@ -548,6 +548,7 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
         ...(p.paint && { paint: p.paint }),
         ...(p.print && { print: p.print }),
         ...(p.printOn && { printOn: p.printOn }),
+        ...(p.printWhole && { printWhole: true }),
         outline: slit,
         ...(marks.length && { marks }),
       };

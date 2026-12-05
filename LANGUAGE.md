@@ -372,6 +372,9 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     back panel or a stool upside down on its seat. `"back"` or
     `"front"` names the face. A stack of parallel layers lies on its
     bigger end.
+  - `print_whole = true`: laid out to 3D print, the object this part is
+    in stays one object even where it needs supports. Without it, an
+    object that would hang over air is shared out into a few that do not.
   - `slots = ["name", ...]`: where the named parts' material passes through
     this part in the assembly, slots are cut through it the shape of their
     cross-section, at any angle, `clearance = 0.1` wider. Draw tabs on one

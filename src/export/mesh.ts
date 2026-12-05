@@ -1272,6 +1272,7 @@ function printBodies(source: MeshSource, o: Required<MeshOptions>, cuts: Set<str
     if (
       o.split === false ||
       group.members.length < 2 ||
+      group.members.some((i) => all[i].printWhole) ||
       group.members.some((i) => all[i].print === 'each')
     )
       return [whole];

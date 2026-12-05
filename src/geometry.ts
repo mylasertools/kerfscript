@@ -37,6 +37,8 @@ export interface PartShape {
   print?: string;
   // The face its print object lies on: this part's back or front
   printOn?: 'back' | 'front' | 'auto';
+  // Its print object stays whole, even where it needs supports
+  printWhole?: boolean;
   // How many separate pieces it is meant to cut into, or "any": a part of
   // loose pieces, as a pair of eyes, without a warning
   pieces?: number | 'any';

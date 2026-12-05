@@ -890,6 +890,23 @@ $print = "set";`;
   assert.throws(() => render('print(3) part("a") square(5);'), /print\(\) needs a name/);
 });
 
+test('print_whole keeps a print object whole where it needs supports', () => {
+  const src = (whole) => `$thickness = 3;
+$print = "cabinet";
+part("Floor", at = [0, 0, 0]) rect([60, 40]);
+part("Top", at = [0, 0, 97]) rect([60, 40]);
+part("Side", qty = 2, at = [[0, 0, 0], [57, 0, 0]], rotate = [90, 0, 90]) rect([40, 100]);
+part("Back", at = [0, 40, 0], rotate = [90, 0, 0]) rect([60, 100]);
+part("Front", ${whole} at = [0, 3, 0], rotate = [90, 0, 0]) rect([60, 100]);`;
+  const count = (bodies) => new Set(bodies.map((b) => b.instance)).size;
+  assert.equal(count(meshBodies(render(src('')), { layout: 'print' })), 2);
+  const kept = meshBodies(render(src('print_whole = true,')), { layout: 'print' });
+  assert.equal(count(kept), 1);
+  assert.equal(overhangs(kept).length, 1);
+  assert.equal(count(meshBodies(render(src('print_whole = false,')), { layout: 'print' })), 2);
+  assert.throws(() => render(src('print_whole = "yes",')), /print_whole must be true or false/);
+});
+
 test('without print_on, an object that would hang over air lies the way that needs least support', () => {
   // A table whose first part is a leg: on that leg the other leg would be
   // a roof, so it lies upside down on its top instead

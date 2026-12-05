@@ -105,6 +105,10 @@ the bottom of `flex_box()` in its strip: it could not be put in after. A
 model of very many parts that cannot print joined, as a bowl of twisted
 slats, prints as its parts laid flat.
 
+To print an object whole anyway, with supports, give one of its parts
+`print_whole = true`. From the command line, `kerf render model.kerf
+--print --whole -o model.3mf` keeps every object whole.
+
 Everything glued on a part of the group comes with it, unless it has a
 print name of its own. `print = "each"` prints every copy of a part as
 an object of its own, as coasters stacked in the assembly to show them.
