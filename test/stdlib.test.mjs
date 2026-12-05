@@ -813,3 +813,19 @@ echo(perforation([0, 0], [10, 0], 3, 1), len(perforation([0, 0], [50, 0])), perf
     /style must be "score", "perforate" or "relief"/,
   );
 });
+
+// kerf/stairs
+
+test('stairs climb by their rise and run, the treads level in the stringers', () => {
+  const r = render(`use <kerf/stairs>
+$thickness = 3;
+stairs(6, 18, 25, 60);
+part("landing", at = [0, 150, 105]) rect([60, 40]);`);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(size(r, 'Stairs stringer'), [150, 108]);
+  assert.deepEqual(size(r, 'Stairs tread'), [60, 25]);
+  assert.equal(r.parts.find((p) => p.name === 'Stairs tread').qty, 6);
+  // Each stringer has a slot for each tread
+  assert.equal(holes(piece(r, 'Stairs stringer').cut).length, 6);
+  assert.throws(() => render('use <kerf/stairs>\nstairs(0);'), /steps must be 1 or more/);
+});

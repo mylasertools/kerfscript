@@ -40,6 +40,7 @@ show each module's description when you hover over it.
 | [`kerf/scales`](#scales)           | Ticks and numbers for rulers, dials, gauges and clock faces    |
 | [`kerf/folds`](#folds)             | Scores, perforations and relief channels for folding sheet     |
 | [`kerf/holders`](#holders)         | Pen holders, combs, stepped tiers and lit bases for signs      |
+| [`kerf/stairs`](#stairs)           | A flight of stairs, its treads between two stringers           |
 | [`kerf/holes`](#holes)             | Pegboard grids, stitching, and fan, board and motor mounts     |
 | [`kerf/sizes`](#sizes)             | Paper, card and photo sizes                                    |
 | [`kerf/symbols`](#symbols)         | 867 pictograms by name                                         |
@@ -1443,6 +1444,40 @@ card, cartons, tickets and leather. The dashes are `dash` long, or a
 little more so they fill the line evenly, with a gap at each end so the
 line does not cut into an edge it meets. `perforation(a, b, dash, gap)`
 gives them as `[start, end]` pairs.
+
+## Stairs
+
+`use <kerf/stairs>`
+
+A flight of stairs for model houses, dioramas, doll's houses and shop
+displays, the treads between two stringers. The stringers' steps match
+the rise and the run, so the treads always sit level.
+
+```kerf
+use <kerf/stairs>
+
+$thickness = 3;
+stairs(6, rise = 18, run = 25, width = 60);
+// The floor it climbs to
+part("landing", at = [0, 150, 105]) rect([60, 40]);
+```
+
+### `stairs(steps = 6, rise = 18, run = 25, width = 60, band, name = "Stairs")`
+
+A flight of `steps` steps, each `rise` up and `run` deep, `width` wide in
+all: two stringers, at x = 0 and x = `width`, and a tread on each step a
+thickness under its top, so a rail of the stringer runs above it, with
+tabs through slots in the stringers. The first step's front is on y = 0
+and the flight climbs towards +y to `steps * rise`. `band` is how deep
+the stringers are under the nosings, measured upright: by default the
+rise and four thicknesses. The parts are `name` stringer (2) and `name`
+tread (one for each step).
+
+### `stringer_points(steps, rise, run, band)`
+
+The outline of a stringer, seen from -x with the first step at the
+origin, for a stringer of your own: a wall with steps cut in it, or
+stairs built into a frame.
 
 ## Patterns
 

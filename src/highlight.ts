@@ -56,7 +56,7 @@ export const BUILTINS = new Set(
     'hardware light material finger_rect finger_holes tslot living_hinge children echo warn assert box box_feet handle_slot finger_pull ' +
     'divider kerf_gauge slot_gauge joint_test slotted_divider grid_dividers enclosure ' +
     'enclosure_cutouts vents spur_gear gear_window rack lantern_disc peg_wheel eccentric ' +
-    'snail_cam tappets cone_flat fit align pattern_fill pattern_cells pattern_cell around ticks tick_numbers dial_ticks dial_numbers peg_holes stitch_holes mount_holes fold_line perforate comb holder tiers led_base cam geneva_wheel geneva_lock geneva_crank ratchet pawl world_map keyhole keyholes hanging_hole hanging_loop flex_rect ' +
+    'snail_cam tappets cone_flat fit align pattern_fill pattern_cells pattern_cell around ticks tick_numbers dial_ticks dial_numbers peg_holes stitch_holes mount_holes fold_line perforate comb holder tiers led_base stairs cam geneva_wheel geneva_lock geneva_crank ratchet pawl world_map keyhole keyholes hanging_hole hanging_loop flex_rect ' +
     'flex_box flex_panel narrow_hinge hinge_check hinge_gauge flex_strip wall cam_lock lock_key ring_stack halved_pair symbol tabs ' +
     'slots tab_rect heart teardrop egg lens crescent capsule diamond rounded_polygon shield arrow chevron banner house tag ring scalloped flower cloud speech_bubble stand stand_tabs stand_slots ' +
     'figure figure_layer figure_parts figure_shapes figure_details drawers layered ball inlaid scene_rails scene_floor standee scene_figure figure_base drip_edge wave_edge ' +

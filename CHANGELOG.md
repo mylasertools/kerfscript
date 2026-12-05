@@ -49,6 +49,8 @@ New:
   thick card and leather, or engraves a relief channel on the back for
   board; `perforate()` cuts a row of dashes. With `part(fold = ...)` on the
   same line, the 3D view folds the part there.
+- `kerf/stairs`: `stairs(steps, rise, run, width)`, a flight of treads
+  between two stringers whose steps always match the rise and run.
 - `kerf/holders`: `holder()`, two plates and two sides for pens, brushes,
   bits or jars, with the holes you draw; `tiers()`, stepped shelves for
   spices or figures; `led_base()`, a layered base with a slot for an

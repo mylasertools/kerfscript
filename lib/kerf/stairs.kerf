@@ -1,0 +1,35 @@
+// kerf/stairs: a flight of stairs, its treads between two stringers, for
+// model houses, dioramas, doll's houses and shop displays.
+// Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
+
+use <kerf/tabs>
+
+// The side of a flight seen from -x, the first step at u = 0: a step
+// `rise` up and `run` deep for each of `steps`, over a band `band` deep
+// measured upright under the line of the nosings, its foot on v = 0.
+function stringer_points(steps, rise, run, band) =
+  concat(
+    [[0, 0]],
+    [for (k = [0:steps - 1], e = [0, 1]) [(k + e) * run, (k + 1) * rise]],
+    [[steps * run, steps * rise - band], [band * run / rise, 0]]
+  );
+
+// A flight of `steps` steps, each `rise` up and `run` deep, `width` wide
+// in all: two stringers, at x = 0 and x = `width`, and a tread on each
+// step a thickness under its top, so a rail of the stringer runs above it,
+// with tabs through slots in the stringers. The first step's front is on
+// y = 0 and the flight climbs towards +y, its top `steps` * `rise` up.
+// `band` is how deep the stringers are under the nosings, upright. Parts:
+// `name` stringer (2) and `name` tread (steps).
+module stairs(steps = 6, rise = 18, run = 25, width = 60, band, name = "Stairs") {
+  t = $thickness;
+  b = is_undef(band) ? rise + 4 * t : band;
+  assert(steps >= 1, "stairs(): steps must be 1 or more");
+  assert(rise > 3 * t && run > 2 * t, "stairs(): each step must be more than three thicknesses high and two deep");
+  assert(b > 3 * t && b < steps * rise, "stairs(): band must be more than three thicknesses and less than the flight is high");
+  inner = width - 2 * t;
+  part(str(name, " stringer"), print = name, qty = 2, at = [[0, 0, 0], [width - t, 0, 0]], rotate = [90, 0, 90], slots = [str(name, " tread")])
+    polygon(stringer_points(steps, rise, run, b));
+  part(str(name, " tread"), print = name, qty = steps, at = [for (k = [1:steps]) [0, (k - 1) * run, k * rise - 2 * t]])
+    translate([t, 0]) tab_rect([inner, run], [false, true, false, true]);
+}
