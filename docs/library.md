@@ -19,7 +19,7 @@ show each module's description when you hover over it.
 
 | Library                            | Makes                                                          |
 | ---------------------------------- | -------------------------------------------------------------- |
-| [`kerf/box`](#boxes)               | Finger-jointed boxes and dividers that slide into them         |
+| [`kerf/box`](#boxes)               | Finger-jointed boxes with lids, feet and handles, and dividers |
 | [`kerf/tabs`](#tabs-and-slots)     | Tabs on one panel and the slots in another that they go into   |
 | [`kerf/stand`](#stands)            | A sign or photo standing in a base, upright or leaning back    |
 | [`kerf/hinge`](#living-hinges)     | Living hinges that bend flat sheet, round boxes and bent walls |
@@ -35,6 +35,8 @@ show each module's description when you hover over it.
 | [`kerf/joints`](#joints)           | Two profiles halved into each other: crosses, fonts, domes     |
 | [`kerf/fit`](#fit-and-align)       | Drawings scaled to a size and placed by a point of their box   |
 | [`kerf/shapes`](#shapes)           | Hearts, teardrops, clouds, shields, banners, tags and more     |
+| [`kerf/patterns`](#patterns)       | Openwork and textures: hexagons, circles, bricks, voronoi      |
+| [`kerf/layout`](#layout)           | Parts set out round a circle, facing out                       |
 | [`kerf/sizes`](#sizes)             | Paper, card and photo sizes                                    |
 | [`kerf/symbols`](#symbols)         | 867 pictograms by name                                         |
 | [`kerf/geo`](#maps)                | The world's land, for maps and globes                          |
@@ -53,6 +55,7 @@ you can open in the playground.
 | Close small gaps between shapes                    | `close(r)`, in place of `offset(delta = -r) offset(r)`  |
 | Fit text to a width or a height                    | `text(fit = [w, h])`, and `text_size()` to measure it   |
 | Stand a sign or a photo up                         | `stand()` from [`kerf/stand`](#stands)                  |
+| Fill a panel with holes: a grille, a lantern side  | `pattern_fill()` from [`kerf/patterns`](#patterns)      |
 
 ## Boxes
 
@@ -62,12 +65,12 @@ you can open in the playground.
 
 Finger-jointed boxes. Example: [box.kerf](../examples/box.kerf).
 
-### `box(size, lid = false, finger, name = "")`
+### `box(size, lid = false, finger, name = "", bottom = "flush", raise = 5, skirt = "plain", handles = false, lid_height, clearance = 0.15)`
 
-The panels of a box as parts `bottom`, `front`, `back`, `left`, `right` and,
-with a lid, `lid`, placed for the assembled view. Shapes given to `box()`
-go on the front, drawn from its bottom left corner as seen from outside.
-Wrap it in `place()` to set it anywhere:
+The panels of a box as parts `bottom`, `front`, `back`, `left` and `right`,
+with the parts of its lid, placed for the assembled view. Shapes given to
+`box()` go on the front, drawn from its bottom left corner as seen from
+outside. Wrap it in `place()` to set it anywhere:
 
 ```kerf
 use <kerf/box>
@@ -76,12 +79,84 @@ place(at = [0, 0, 40]) box([120, 80, 60], name = "crate")
   engrave() translate([60, 30]) text("TEA", size = 14, halign = "center");
 ```
 
-| Parameter | Default                  | Meaning                                                |
-| --------- | ------------------------ | ------------------------------------------------------ |
-| `size`    |                          | Outside `[width, depth, height]`, lid included         |
-| `lid`     | `false`                  | Add a lid, finger-jointed to the walls like the bottom |
-| `finger`  | `max(3 * $thickness, 6)` | Finger width                                           |
-| `name`    | `""`                     | Goes before each panel's name, as `crate front`        |
+| Parameter    | Default                  | Meaning                                                              |
+| ------------ | ------------------------ | -------------------------------------------------------------------- |
+| `size`       |                          | Outside `[width, depth, height]`, lid included                       |
+| `lid`        | `false`                  | `true`, or the name of a lid that comes off: see below               |
+| `finger`     | `max(3 * $thickness, 6)` | Finger width                                                         |
+| `name`       | `""`                     | Goes before each panel's name, as `crate front`                      |
+| `bottom`     | `"flush"`                | `"inset"` sets the bottom up inside the walls                        |
+| `raise`      | `5`                      | How far up an inset bottom sits                                      |
+| `skirt`      | `"plain"`                | `"feet"` arches the walls under an inset bottom                      |
+| `handles`    | `false`                  | `true` cuts a hand slot in both sides, or give its `[width, height]` |
+| `lid_height` | a third of the height    | How deep a `"telescope"` lid is                                      |
+| `clearance`  | `0.15`                   | The room a lid that moves has on each side                           |
+
+**Bottoms.** A `"flush"` bottom is finger-jointed under the walls. An
+`"inset"` bottom sits `raise` up inside them, with tabs through slots in
+all four. It carries more, since the load rests on the edges of the slots
+and not on glue, it holds the walls square while the glue sets, and the
+walls run on down past it as a skirt. With `skirt = "feet"` each wall is
+arched under the bottom, so the box stands on its four corners and does
+not rock; that needs `raise` of at least a thickness and 3 mm.
+
+```kerf
+use <kerf/box>
+
+$thickness = 3;
+box([200, 140, 90], bottom = "inset", raise = 8, skirt = "feet", handles = true);
+```
+
+**Lids.**
+
+| `lid`             | The lid                                                                                          | Parts                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `false`, `"none"` | None: an open box                                                                                |                                                 |
+| `true`, `"fixed"` | A top finger-jointed to the walls like the bottom, glued shut                                    | `lid`                                           |
+| `"lift"`          | A flat lid on top, kept in place by an insert glued under it                                     | `lid`, `lid insert`                             |
+| `"slide"`         | Slides out to the front. It lies on a liner glued inside each side, under a rail glued above it  | `lid`, `left liner`, `right liner`, and `rail`s |
+| `"pivot"`         | Turns up on two ears in round holes in the sides. Fit the lid before you glue on the second side | `lid`                                           |
+| `"telescope"`     | A second, shallow box `lid_height` deep that fits over the first, as on a shoe box or a game box | `lid top`, `lid front` and the rest             |
+
+The front of a box with a `"slide"` or `"pivot"` lid stops under the lid,
+which has a finger pull. Opened in a 3D view, each lid moves as it would
+in your hands: it lifts off, slides out or turns up.
+
+```kerf
+use <kerf/box>
+
+$thickness = 3;
+box([150, 100, 60], lid = "slide");
+```
+
+### `handle_slot(size = [80, 25])`
+
+A hand slot `[width, height]` with round ends, centred on the origin, to
+subtract from the end of a crate or the side of a tray.
+
+### `finger_pull(d = 20)`
+
+A round finger pull `d` across, centred on the origin: put its centre on
+the edge of a lid or a drawer front and subtract it for a half-round
+notch, or inside the panel for a finger hole.
+
+```kerf
+use <kerf/box>
+
+part("tray end") difference() {
+  rect([160, 70]);
+  translate([80, 45]) handle_slot([70, 20]);
+}
+part("drawer front") difference() {
+  rect([100, 50]);
+  translate([50, 50]) finger_pull(22);
+}
+```
+
+### `box_feet(length, raise = 5)`
+
+The arch `box()` cuts from the skirt along an edge `length` long, to
+subtract from a wall of your own that has a bottom `raise` up.
 
 ### `divider(size, finger)`
 
@@ -205,7 +280,35 @@ flex_rect([200, 60], [100], width = bend_length(10));
 How long a living hinge must be to bend `angle` degrees around an inside
 radius `r`: the length of the arc through the middle of the sheet.
 
-### `flex_rect(size, bends, width, spacing = 1.5, bridge = 3, r = 0)`
+### Hinge patterns
+
+Every hinge here takes `pattern`, which it passes to
+[`living_hinge()`](../LANGUAGE.md#joinery):
+
+| Pattern      | Cuts                                               | Use it for                                                           |
+| ------------ | -------------------------------------------------- | -------------------------------------------------------------------- |
+| `"straight"` | Straight lines                                     | The tightest bends                                                   |
+| `"wave"`     | The same lines, waved                              | A hinge that shows; the curve spreads the load at the ends of a cut  |
+| `"chevron"`  | The same lines, in V shapes                        | A hinge that should not rack sideways                                |
+| `"lattice"`  | Each cut opened into a diamond                     | A little stretch as well as bend                                     |
+| `"loop"`     | Each cut opened into two rounded loops, end to end | A decorative hinge with round ends, which crack less than sharp ones |
+
+A hinge bends by twisting the strips left between its cuts, so it bends
+further the more lines of cuts cross the bend and the longer its cuts
+are. `"lattice"` and `"loop"` cut openings `spacing` wide and leave
+strips as wide, so their lines are twice `spacing` apart and they need a
+wider bend than the others: [`min_bend_radius()`](#min_bend_radiusheight-spacing--15-bridge--3-cut-pattern--straight-strain--003-give--03)
+says how wide.
+
+```kerf
+use <kerf/hinge>
+
+// The same strip in each pattern
+for (p = ["straight", "wave", "chevron", "lattice", "loop"])
+  part(p) flex_rect([120, 60], [60], width = 40, pattern = p);
+```
+
+### `flex_rect(size, bends, width, spacing = 1.5, bridge = 3, r = 0, pattern = "straight")`
 
 A rectangle with a living hinge across its full height at each x in
 `bends`.
@@ -218,8 +321,61 @@ A rectangle with a living hinge across its full height at each x in
 | `spacing` | `1.5`                         | Distance between the rows of cuts; closer bends more easily |
 | `bridge`  | `3`                           | Uncut length between cuts                                   |
 | `r`       | `0`                           | Corner radius of the rectangle                              |
+| `pattern` | `"straight"`                  | One of the [hinge patterns](#hinge-patterns)                |
 
-### `flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge = 3)`
+### `min_bend_radius(height, spacing = 1.5, bridge = 3, cut, pattern = "straight", strain = 0.03, give = 0.3)`
+
+The smallest inside radius a living hinge `height` tall bends round in
+the current `$thickness`, in mm. It is an estimate from the hinge's
+geometry, for choosing sizes to try: cut a
+[`hinge_gauge()`](#hinge_gaugespacings--1-15-2-3-height--40-width--20-pattern--straight-bridge--3-labels--true)
+from your sheet before the real part.
+
+```kerf
+use <kerf/hinge>
+
+$thickness = 3;
+part("strip") flex_rect([200, 60], [100], width = bend_length(10));
+echo(min_bend_radius(60)); // 5.8
+echo(min_bend_radius(60, spacing = 3)); // 16.1: fewer lines of cuts
+echo(min_bend_radius(60, pattern = "loop")); // 10.4
+echo(min_bend_radius(60, strain = 0.015, give = 0.2)); // 9.6, for acrylic
+```
+
+Two things stop a hinge. Each strip twists between one bridge and the
+next, and the twist shears it: `strain` is how much shear the material
+stands, about `0.03` for plywood and MDF and half that for cast acrylic,
+which snaps where wood would give. And a twisting strip turns its corners
+towards the strips beside it: `give` is how far they can close up, the
+width of the cut and what the edges yield, about `0.3` mm in wood and
+`0.2` in acrylic. A taller hinge has longer strips and so less shear; a
+smaller `spacing` puts more lines of cuts in the bend, so each turns
+less.
+
+### `hinge_twist(height, spacing = 1.5, bridge = 3, cut, pattern = "straight", strain = 0.03, give = 0.3)`
+
+The angle in degrees a hinge can turn at each line of its cuts, which
+`min_bend_radius()` is worked out from.
+
+### `hinge_cut(height, bridge = 3)`
+
+How long `living_hinge()` makes each cut of a hinge `height` tall when it
+is given no `cut`: two cuts to a line, or one where two would leave the
+strips shorter than a thickness and a half.
+
+### `hinge_pitch(spacing = 1.5, pattern = "straight")`
+
+How far apart the lines of cuts of a pattern are: `spacing`, or twice
+that for `"lattice"` and `"loop"`.
+
+### `hinge_check(what, r, height, spacing = 1.5, bridge = 3, pattern = "straight")`
+
+Warns when a hinge `height` tall is asked to bend round an inside radius
+`r` tighter than `min_bend_radius()` gives, naming `what`. `flex_box()`
+and `flex_strip()` check their own bends with it; call it for a hinge you
+bend yourself with [`bend`](parts-and-sheets.md).
+
+### `flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge = 3, pattern = "straight")`
 
 A box with round corners whose four sides are one strip, part `side`,
 bent at the corners. The tabs of part `bottom` go through slots along the
@@ -227,7 +383,9 @@ strip. Part `lid` rests on top, and part `lid insert`, glued under it,
 keeps it in place. `size` is the outside `[width, depth, height]`, lid
 included, and `r` the outside corner radius, more than two thicknesses.
 The assembled view shows the strip bent round the bottom; opened in a 3D
-view, the lid lifts off with its insert.
+view, the lid lifts off with its insert. `pattern` is one of the
+[hinge patterns](#hinge-patterns). A corner tighter than
+`min_bend_radius()` gives for its hinge warns.
 
 ### `flex_panel(size, r, sw, sd)`
 
@@ -241,7 +399,7 @@ alternate edges, each stopping `bridge` short of the far edge, so the
 strip zigzags and bends evenly however narrow it is. Use it where
 `living_hinge()` would leave only a cut or two across.
 
-### `flex_strip(path, width, name = "strip", tabs = true, straight = 10, r, spacing = 1.5, bridge = 3, narrow = false)`
+### `flex_strip(path, width, name = "strip", tabs = true, straight = 10, r, spacing = 1.5, bridge = 3, narrow = false, pattern = "straight")`
 
 A strip that follows a profile: `path` is a list of `[x, y]` points along
 its middle in a side plate's plane, as `path_points()` or a list
@@ -270,9 +428,11 @@ corner: it is as long as the path with its corners rounded, and ends
 where the path ends. A path with no curve or corner makes a straight
 strip. Sample a curve with segments shorter than `straight`: a curve
 sampled more coarsely is cut as straight runs with a sharp bend at each
-point. `narrow` uses `narrow_hinge()`.
+point. `narrow` uses `narrow_hinge()`. `pattern` is one of the
+[hinge patterns](#hinge-patterns); a curve tighter than
+`min_bend_radius()` gives for its hinge warns.
 
-### `wall(outline, depth, name = "wall", join, max_length = 400, rim, seam = 0.3, tabs = true, straight = 10, r, spacing = 1.5, bridge = 3, narrow = false, at = [0, 0, 0], rotate = [90, 0, 0])`
+### `wall(outline, depth, name = "wall", join, max_length = 400, rim, seam = 0.3, tabs = true, straight = 10, r, spacing = 1.5, bridge = 3, narrow = false, pattern = "straight", at = [0, 0, 0], rotate = [90, 0, 0])`
 
 A wall round a closed outline, as for a lantern, a light box or a round
 case: a front plate, a back plate `depth` behind it, and a strip between
@@ -565,6 +725,22 @@ A pair of finger-jointed pieces for each kerf in `kerfs`, parts
 `joint <kerf> out` and `joint <kerf> in`, each cut with that kerf
 compensation. The pair that holds together without glue or forcing has
 the kerf to set for this sheet.
+
+### `hinge_gauge(spacings = [1, 1.5, 2, 3], height = 40, width = 20, pattern = "straight", bridge = 3, labels = true)`
+
+A strip with one living hinge for each spacing in `spacings`, each
+`width` long and labelled with its spacing. Bend each by hand: the widest
+spacing that takes your bend without cracking is the one to use, and
+gives the stiffest hinge that works. Make `height` that of the hinge you
+plan, since a taller hinge bends more easily. `pattern` and `bridge` are
+[`living_hinge()`](../LANGUAGE.md#joinery)'s.
+
+```kerf
+use <kerf/calibration>
+
+$thickness = 3;
+part("hinge gauge") hinge_gauge(height = 60, pattern = "wave");
+```
 
 ## Gears and cams
 
@@ -1000,6 +1176,110 @@ checks it, `shape_steps(length)` is the number of points for a curve about
 `length` mm long, `shape_fill(points, size)` scales points to fill a box
 centred on the origin, `shape_centre(points)` centres them, and
 `shape_arc(c, r, a0, a1, n)` gives `n + 1` points along an arc. `shape_tall_lens([w, h])` is a lens pointed at the top and the bottom, as `lens()` draws one no wider than it is tall.
+
+## Layout
+
+`use <kerf/layout>`
+
+### `around(n, r, start = 0, sweep = 360)`
+
+Its children `n` times round a circle about the z axis, each copy `r`
+from the middle and turned to face out: the walls of a tower, the posts
+of a bandstand, the seats of an arena. Draw one copy as it stands at the
+front, facing -y, centred on x = 0 with its outer face at y = 0.
+
+Every copy of a part inside needs a name of its own: `$around` is the
+copy's number, from 0, and `$around_angle` its angle. `start` is the
+angle of the first copy, 0 for the front and counted anticlockwise seen
+from above. With `sweep` less than 360 the copies share that much of the
+circle, the first and last at its ends.
+
+```kerf
+use <kerf/layout>
+
+$thickness = 3;
+sides = 6;
+r = 40;
+// Panels whose inner faces meet edge to edge
+w = around_width(sides, r - $thickness);
+
+part("floor") rotate(90) circle(r = r / cos(180 / sides), $fn = sides);
+around(sides, r)
+  part(str("wall ", $around), at = [-w / 2, $thickness, $thickness], rotate = [90, 0, 0])
+    difference() {
+      rect([w, 60]);
+      translate([w / 2, 36]) circle(d = 14);
+    }
+```
+
+### `around_width(n, r)`
+
+How wide each of `n` flat panels is for their faces `r` from the middle
+to meet edge to edge. Give it the radius of the inner faces, the outer
+radius less a thickness, and the panels touch along their inner edges
+without running into each other.
+
+## Patterns
+
+`use <kerf/patterns>`
+
+Openwork that fills an area: the sides of a lantern, a lamp shade, a
+screen, a trivet, a speaker or fan grille. Scored or engraved, the same
+patterns are textures: brick, tile, paving.
+
+```kerf
+use <kerf/patterns>
+
+$thickness = 3;
+part("screen") pattern_fill("hex", cell = 12, web = 2.5) rect([160, 100], r = 8);
+part("trivet") pattern_fill("voronoi", cell = 14, web = 3, round = 1.5) circle(d = 150);
+```
+
+### `pattern_fill(pattern = "hex", cell = 10, web = 2, border, round = 0, seed = 1)`
+
+Its children's area with a pattern of openings cut out of it.
+
+| Parameter | Default                | Meaning                                                                              |
+| --------- | ---------------------- | ------------------------------------------------------------------------------------ |
+| `pattern` | `"hex"`                | `"hex"`, `"circles"`, `"squares"`, `"diamonds"`, `"brick"`, `"slots"` or `"voronoi"` |
+| `cell`    | `10`                   | The size of one repeat: the distance from an opening to the next                     |
+| `web`     | `2`                    | The material left between openings                                                   |
+| `border`  | `max(web, $thickness)` | How wide the area stays solid round its edge and round its own holes                 |
+| `round`   | `0`                    | Corner radius of the openings                                                        |
+| `seed`    | `1`                    | Which `"voronoi"` pattern: each seed gives another, the same each time               |
+
+Only whole openings are cut: one that would cross the border is left
+out, so the border keeps its width and no opening leaves a sliver. The
+pattern is centred on the area. Keep `web` at least as wide as your
+sheet is thick for a panel that has to carry something; a grille that
+only covers can go down to about 1.5 mm.
+
+`"voronoi"` scatters about one cell for each `cell` by `cell` square, so
+its openings vary in size around that.
+
+### `pattern_cells(pattern = "hex", cell = 10, web = 2, border, round = 0, seed = 1)`
+
+The openings `pattern_fill()` cuts, on their own, for a texture or to
+subtract yourself:
+
+```kerf
+use <kerf/patterns>
+
+part("wall") {
+  rect([120, 80]);
+  // Brick courses, scored: the joints are what is left between the cells
+  score() pattern_cells("brick", cell = 20, web = 1, border = 0) rect([120, 80]);
+}
+```
+
+### `pattern_cell(pattern = "hex", cell = 10, web = 2, round = 0)`
+
+One opening of a pattern, centred on the origin.
+
+### `pattern_names()`
+
+The names of the patterns, as a list: for a menu of them, or to draw a
+sample of each.
 
 ## Sizes
 

@@ -349,6 +349,7 @@ export const SIGNATURES: Signature[] = [
     params: [
       p('spacing', 'Distance between copies, a number or [x, y]', '10'),
       p('stagger', 'Shift of every other row, as a share of the x spacing', '0'),
+      p('whole', 'Leave out the copies the edge of the area would clip', 'false'),
     ],
     children: true,
     section: 'Combining',
@@ -630,6 +631,11 @@ export const SIGNATURES: Signature[] = [
         'false',
       ),
       named(
+        'loose',
+        'Meant to touch nothing in the assembly, as a ball or a piece that lies loose: left out of the check for parts in mid air',
+        'false',
+      ),
+      named(
         'print',
         'A print group: in the print layout (3MF, STL) the touching parts with one print name are one object, as the assembly places them; "each" prints every copy apart, "" none; $print sets it for every part inside',
       ),
@@ -817,10 +823,11 @@ export const SIGNATURES: Signature[] = [
       p('size', '[width, height]'),
       p('spacing', 'Distance between the rows of cuts', '1.5'),
       p('bridge', 'Uncut length between cuts', '3'),
-      p('cut', 'Length of each cut', 'max(bridge * 2, (height - 3 * bridge) / 2)'),
+      p('cut', 'Length of each cut', 'two to a line, or one where the sheet is short'),
+      p('pattern', '"straight", "wave", "chevron", "lattice" or "loop"', '"straight"'),
     ],
     section: 'Joinery',
-    doc: 'A straight-line flex pattern of cut lines filling [width, height]',
+    doc: 'A flex pattern of cuts filling [width, height], which bends about a line along its height',
   },
 
   // Other
@@ -839,6 +846,15 @@ export const SIGNATURES: Signature[] = [
     anyNamed: true,
     section: 'Other',
     doc: 'Write values to the output without making shapes',
+  },
+  {
+    name: 'warn',
+    kind: 'module',
+    params: [],
+    rest: true,
+    anyNamed: true,
+    section: 'Other',
+    doc: 'Add a warning of your own to the ones the renderer gives, written as echo() writes',
   },
   {
     name: 'assert',
@@ -1226,6 +1242,16 @@ export const SIGNATURES: Signature[] = [
     ],
     section: 'Random values',
     doc: 'Smooth noise between about -1 and 1 that changes gradually from point to point: 0 at whole numbers, so scale the point down (x / 30) for broad shapes',
+  },
+  {
+    name: 'voronoi',
+    kind: 'function',
+    params: [
+      p('points', 'The [x, y] points, one for each cell'),
+      p('box', 'The [x0, y0, x1, y1] the cells fill'),
+    ],
+    section: 'Random values',
+    doc: 'The cell of each point, a list of polygons: the part of the box nearer that point than any other',
   },
   {
     name: 'rands',

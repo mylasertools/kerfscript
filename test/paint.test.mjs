@@ -6,7 +6,7 @@ const SRC = `
 layer("red", mode = "paint", color = "red");
 material(name = "plywood") {
   part("cap", at = [0, 0, 0], paint = "blue") { rect([50, 50]); layer("red") circle(d = 20); }
-  part("base", at = [0, 0, 10]) {
+  part("base", at = [0, 0, 3]) {
     rect([50, 50]);
     layer("red") translate([25, 25]) circle(d = 20);
     engrave() rect([5, 5]);
@@ -99,4 +99,19 @@ test('vellum, paper and frosted acrylic are translucent; clear acrylic is clear'
   const vellum = json.materials.find((m) => m.name === 'vellum');
   assert.equal(vellum.alphaMode, 'BLEND');
   assert.ok(vellum.extensions.KHR_materials_transmission.transmissionFactor > 0);
+});
+
+test('$paint = false leaves parts and paint layers unpainted', () => {
+  const src = (pre) => `${pre}${SRC}`;
+  const painted = render(src(''));
+  const bare = render(src('$paint = false;'));
+  assert.equal(painted.parts.find((p) => p.name === 'cap').paint, '#2f64b5');
+  assert.equal(bare.parts.find((p) => p.name === 'cap').paint, undefined);
+  const marks = (r) => r.assembly.flatMap((p) => p.marks ?? []).filter((m) => m.layer === 'red');
+  assert.ok(marks(painted).length > 0);
+  assert.equal(marks(bare).length, 0);
+  // The engraving is still there, and the cut is the same
+  assert.ok(bare.assembly.some((p) => (p.marks ?? []).some((m) => m.layer === 'engrave')));
+  assert.equal(bare.sheets[0].svg.includes('<path'), true);
+  assert.deepEqual(bare.warnings, []);
 });

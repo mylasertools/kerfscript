@@ -556,6 +556,7 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
             ...(p.moves && { moves: p.moves }),
             ...(p.stack && { stack: p.stack }),
             ...(p.pressFit && { pressFit: true }),
+            ...(p.free && { free: true }),
           };
           placedAt.set(p, [...(placedAt.get(p) ?? []), assembly.length]);
           assembly.push(part);
@@ -751,6 +752,14 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
       res.stages,
     ),
   );
+  // A part that touches nothing hangs in mid air
+  {
+    const names = floating(solids, (q) => pieceOf.get(q) ?? q, res.hardware);
+    if (names.length)
+      warnings.push(
+        `${names.length === 1 ? 'Part' : 'Parts'} ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''} ${names.length === 1 ? 'touches' : 'touch'} nothing in the assembly: no other part, no hardware, and not the ground the model stands on. Check ${names.length === 1 ? 'its' : 'their'} \`at\`, or give ${names.length === 1 ? 'it' : 'them'} \`loose = true\` if ${names.length === 1 ? 'it is' : 'they are'} meant to lie loose.`,
+      );
+  }
   // $stands = true: a model meant to stand tips over if its weight is not
   // over what it stands on
   if (g('$stands') === true) {
@@ -2346,6 +2355,54 @@ function glueMoves(assembly: AssemblyPart[]): void {
     if (moves.length) p.moves = moves;
     else delete p.moves;
   });
+}
+
+// The placed parts that touch nothing: no other part, no hardware, and
+// not the ground, which is where the lowest of them is. By their boxes,
+// and a gap of up to the part's own thickness (1 mm at least) counts as
+// touching: wheels and arms on one axle run a washer apart, and a part
+// kept clear of its neighbour is not in mid air. It finds a piece set at
+// the wrong height or left behind when its host moved.
+type Box3 = ReturnType<typeof worldBox>;
+function floating(
+  solids: AssemblyPart[],
+  partOf: (piece: AssemblyPart) => AssemblyPart,
+  hardware: HardwareItem[],
+): string[] {
+  const placed = solids.filter((q) => partOf(q).placed && q.outline.length);
+  const parts = new Set(placed.map(partOf));
+  if (parts.size < 2) return [];
+  const boxes = placed.map(worldBox);
+  const rods = hardware.map((h): Box3 => {
+    const r = (Array.isArray(h.size) ? Math.max(...h.size) : h.size) / 2;
+    return [
+      [0, 1, 2].map((k) => Math.min(h.from[k], h.to[k]) - r) as Box3[0],
+      [0, 1, 2].map((k) => Math.max(h.from[k], h.to[k]) + r) as Box3[0],
+    ];
+  });
+  const ground = Math.min(...boxes.map((b) => b[0][2]), ...rods.map((b) => b[0][2]));
+  const meet = (a: Box3, b: Box3, near: number) =>
+    [0, 1, 2].every((k) => a[0][k] <= b[1][k] + near && b[0][k] <= a[1][k] + near);
+  const held = new Set<AssemblyPart>();
+  placed.forEach((q, i) => {
+    const p = partOf(q);
+    if (held.has(p)) return;
+    const near = Math.max(1, p.thickness) + 0.01;
+    if (
+      p.free ||
+      boxes[i][0][2] <= ground + near ||
+      rods.some((b) => meet(boxes[i], b, near)) ||
+      placed.some((o, j) => partOf(o) !== p && meet(boxes[i], boxes[j], near))
+    )
+      held.add(p);
+  });
+  const names: string[] = [];
+  for (const p of parts)
+    if (!held.has(p)) {
+      const name = `"${p.name}"${p.copy > 1 ? ` (copy ${p.copy})` : ''}`;
+      if (!names.includes(name)) names.push(name);
+    }
+  return names;
 }
 
 // Follow the model as it opens, a little at a time, and find the parts that

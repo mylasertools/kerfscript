@@ -1,34 +1,189 @@
 // kerf/box: finger-jointed boxes.
 // Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
 
-// Box from its outer size [width, depth, height] in the current material.
-// Edges pair "out" with "in", and the bottom owns every bottom corner,
-// so the six panels interlock without gaps. `name` goes before each
-// panel's name, as "crate front", so two boxes in one design stay apart;
-// wrap box() in place() to set it anywhere in the assembly. Shapes given
-// to box() go on its front, drawn from the front's bottom left corner
-// outside, as box([120, 80, 60]) engrave() text("TEA"). Laid out to 3D
-// print, the bottom and walls are one object, "box" (print = "box"), and
-// the lid is one of its own.
-module box(size, lid = false, finger = undef, name = "") {
+use <kerf/tabs>
+
+// Box from its outer size [width, depth, height] in the current material,
+// lid included. Edges pair "out" with "in", and the bottom owns every
+// bottom corner, so the panels interlock without gaps. `name` goes before
+// each panel's name, as "crate front", so two boxes in one design stay
+// apart; wrap box() in place() to set it anywhere in the assembly. Shapes
+// given to box() go on its front, drawn from the front's bottom left
+// corner outside, as box([120, 80, 60]) engrave() text("TEA").
+//
+// `bottom` is "flush", finger-jointed under the walls, or "inset": `raise`
+// up inside them with tabs through slots in all four, so the load sits on
+// the slots' edges and the walls run on down as a skirt. `skirt = "feet"`
+// arches the skirt so the box stands on its corners.
+//
+// `lid` is false (or "none") for an open box, true (or "fixed") for a top
+// finger-jointed like the bottom, or the name of a lid that comes off:
+//   "lift"       a flat lid kept in place by an insert glued under it
+//   "slide"      slides out to the front, between rails glued inside the
+//                side walls
+//   "pivot"      turns on two ears in round holes in the side walls
+//   "telescope"  a second, shallow box `lid_height` deep that fits over
+//                the first
+// Opened in a 3D view, each of them moves as it would in your hands.
+//
+// `handles` cuts a hand slot in both sides: true, or its [width, height].
+// `clearance` is the room a moving lid has on each side. Laid out to 3D
+// print, the bottom and walls are one object, "box", and a lid of more
+// than one piece another, "lid".
+module box(size, lid = false, finger = undef, name = "", bottom = "flush", raise = 5, skirt = "plain", handles = false, lid_height = undef, clearance = 0.15) {
   function n(panel) = name == "" ? panel : str(name, " ", panel);
-  w = size[0];
-  d = size[1];
-  h = size[2];
   t = $thickness;
-  top = lid ? "in" : "flat";
-  part(n("bottom"), print = n("box"), at = [0, 0, 0]) finger_rect([w, d], "out", finger = finger);
-  if (lid) part(n("lid"), at = [0, 0, h - t]) finger_rect([w, d], "out", finger = finger);
-  part(n("front"), print = n("box"), at = [0, t, 0], rotate = [90, 0, 0]) {
-    finger_rect([w, h], ["in", "out", top, "out"], finger = finger);
-    if ($children > 0) children();
+  c = clearance;
+  kind = lid == true ? "fixed" : lid == false ? "none" : lid;
+  assert(kind == "fixed" || kind == "none" || kind == "lift" || kind == "slide" || kind == "pivot" || kind == "telescope",
+    str("lid must be true, false, \"none\", \"fixed\", \"lift\", \"slide\", \"pivot\" or \"telescope\", not ", lid));
+  assert(bottom == "flush" || bottom == "inset", str("bottom must be \"flush\" or \"inset\", not ", bottom));
+  assert(skirt == "plain" || skirt == "feet", str("skirt must be \"plain\" or \"feet\", not ", skirt));
+  inset = bottom == "inset";
+  assert(skirt == "plain" || inset && raise >= max(t, 3) + 3, str("skirt = \"feet\" needs bottom = \"inset\" and raise of ", max(t, 3) + 3, " or more"));
+  // The body: all of `size`, but for a lid that sits on it or over it
+  over = kind == "telescope" ? t + c : 0;
+  w = size[0] - 2 * over;
+  d = size[1] - 2 * over;
+  h = kind == "telescope" || kind == "lift" ? size[2] - t : size[2];
+  assert(w > 2 * t && d > 2 * t && h > t, "the box is too small for its material");
+  top = kind == "fixed" ? "in" : "flat";
+  low = inset ? "flat" : "in";
+  // The top of the bottom panel, where the inside starts
+  floor_ = inset ? raise + t : t;
+  // A sliding lid lies on liners, under rails this tall
+  rail = max(2 * t, 6);
+  // A pivoting lid: its ears `ear` wide turn in holes `bore` across, the
+  // lid `sunk` below the walls' top so the holes keep wood above them.
+  // Its back edge is `back` behind the ears and `gap` short of the back
+  // wall, enough for its lower corner to swing past
+  ear = max(1.5 * t, 4);
+  bore = norm([ear, t]) + 2 * c;
+  sunk = bore / 2 - t / 2 + max(t, 2.5);
+  back = ear / 2 + 1;
+  gap = norm([back, t / 2]) - back + c;
+  axis_y = d - t - gap - back;
+  // The underside of a lid that lies between the walls
+  under = kind == "slide" ? h - rail - t : kind == "pivot" ? h - sunk - t : h;
+  assert(under > floor_ + t, "the box is too low for this lid");
+  hand = is_list(handles) ? handles : [min(80, d / 2), max(12, min(25, h / 4))];
+  hand_z = floor_ + (under - floor_) * 0.62;
+  assert(handles == false || hand[0] < d - 6 * t && hand_z + hand[1] / 2 < under - t && hand_z - hand[1] / 2 > floor_ + t,
+    "the sides are too small for these handles");
+  held = inset ? [n("bottom")] : [];
+  // Where the front's corners stop when it ends under the lid: at the
+  // last finger that fits whole, so none is left as a sliver. From there
+  // up the sides own the corners
+  seg = h / finger_count(h, is_undef(finger) ? max(3 * t, 6) : finger);
+  corner = under < h ? floor((under - 2) / seg) * seg : h;
+
+  place(at = [over, over, 0]) {
+    if (inset)
+      part(n("bottom"), print = n("box"), at = [t, t, raise]) tab_rect([w - 2 * t, d - 2 * t]);
+    else
+      part(n("bottom"), print = n("box"), at = [0, 0, 0]) finger_rect([w, d], "out", finger = finger);
+    if (kind == "fixed") part(n("lid"), at = [0, 0, h - t]) finger_rect([w, d], "out", finger = finger);
+
+    part(n("front"), print = n("box"), at = [0, t, 0], rotate = [90, 0, 0], slots = held) {
+      difference() {
+        finger_rect([w, h], [low, "out", top, "out"], finger = finger);
+        // The lid passes over the front, which stops under it
+        if (under < h) {
+          translate([-1, under]) rect([w + 2, h - under + 1]);
+          for (x = [-1, w - t]) translate([x, corner]) rect([t + 1, h - corner + 1]);
+        }
+        if (skirt == "feet") box_feet(w, raise);
+      }
+      if ($children > 0) children();
+    }
+    part(n("back"), print = n("box"), at = [0, d, 0], rotate = [90, 0, 0], slots = held) difference() {
+      finger_rect([w, h], [low, "out", top, "out"], finger = finger);
+      if (skirt == "feet") box_feet(w, raise);
+    }
+    for (side = [0, 1])
+      part(n(side == 0 ? "left" : "right"), print = n("box"), at = [side * (w - t), 0, 0], rotate = [90, 0, 90], slots = held) difference() {
+        union() {
+          finger_rect([d, h], [low, "in", top, "in"], finger = finger);
+          // Above a front that stops under the lid, the side has no
+          // fingers to make room for
+          if (under < h) translate([0, corner]) rect([t, h - corner]);
+        }
+        if (skirt == "feet") box_feet(d, raise);
+        if (handles != false) translate([d / 2, hand_z]) handle_slot(hand);
+        if (kind == "pivot") translate([axis_y, under + t / 2]) circle(d = bore);
+      }
+
+    if (kind == "lift") slide([0, 0, 0.6 * h]) {
+      part(n("lid"), print = n("lid"), at = [0, 0, h]) rect([w, d]);
+      part(n("lid insert"), print = n("lid"), at = [t + c, t + c, h - t]) rect([w - 2 * t - 2 * c, d - 2 * t - 2 * c]);
+    }
+
+    if (kind == "slide") {
+      // Inside each side: a liner the lid lies on, and a rail over it
+      for (side = [0, 1]) {
+        x = side == 0 ? t : w - 2 * t;
+        part(n(side == 0 ? "left liner" : "right liner"), print = n("box"), at = [x, t, floor_], rotate = [90, 0, 90]) difference() {
+          rect([d - 2 * t, under - floor_]);
+          if (handles != false) translate([d / 2 - t, hand_z - floor_]) handle_slot(hand);
+        }
+        part(n(side == 0 ? "left rail" : "right rail"), print = n("box"), at = [x, t, under + t + c], rotate = [90, 0, 90])
+          rect([d - 2 * t, rail - c]);
+      }
+      slide([0, -0.75 * d, 0])
+        part(n("lid"), at = [t + c, 0, under]) difference() {
+          rect([w - 2 * t - 2 * c, d - t - c]);
+          translate([w / 2 - t - c, 2 * t + 6]) finger_pull(min(20, w / 4));
+        }
+    }
+
+    if (kind == "pivot")
+      hinge([0, axis_y, under + t / 2], [w, axis_y, under + t / 2], angle = -100)
+        part(n("lid"), at = [t + c, 0, under]) {
+          difference() {
+            rect([w - 2 * t - 2 * c, d - t - gap]);
+            translate([w / 2 - t - c, 0]) finger_pull(min(20, w / 4));
+          }
+          // The ears reach the outside of the walls
+          translate([-t - c, axis_y - ear / 2]) rect([w, ear]);
+        }
   }
-  part(n("back"), print = n("box"), at = [0, d, 0], rotate = [90, 0, 0])
-    finger_rect([w, h], ["in", "out", top, "out"], finger = finger);
-  part(n("left"), print = n("box"), rotate = [90, 0, 90])
-    finger_rect([d, h], ["in", "in", top, "in"], finger = finger);
-  part(n("right"), print = n("box"), at = [w - t, 0, 0], rotate = [90, 0, 90])
-    finger_rect([d, h], ["in", "in", top, "in"], finger = finger);
+
+  if (kind == "telescope") {
+    lh = is_undef(lid_height) ? max(3 * t, size[2] / 3) : lid_height;
+    assert(lh > 2 * t && lh <= size[2], "lid_height must be more than two thicknesses and no more than the height");
+    W = size[0];
+    D = size[1];
+    z = size[2] - lh;
+    slide([0, 0, lh + 0.3 * h]) {
+      part(n("lid top"), print = n("lid"), at = [0, 0, size[2] - t]) finger_rect([W, D], "out", finger = finger);
+      part(n("lid front"), print = n("lid"), at = [0, t, z], rotate = [90, 0, 0]) finger_rect([W, lh], ["flat", "out", "in", "out"], finger = finger);
+      part(n("lid back"), print = n("lid"), at = [0, D, z], rotate = [90, 0, 0]) finger_rect([W, lh], ["flat", "out", "in", "out"], finger = finger);
+      part(n("lid left"), print = n("lid"), at = [0, 0, z], rotate = [90, 0, 90]) finger_rect([D, lh], ["flat", "in", "in", "in"], finger = finger);
+      part(n("lid right"), print = n("lid"), at = [W - t, 0, z], rotate = [90, 0, 90]) finger_rect([D, lh], ["flat", "in", "in", "in"], finger = finger);
+    }
+  }
+}
+
+// The arch cut from the skirt under an inset bottom, along an edge
+// `length` long with the bottom `raise` up: the box stands on what is left
+// at each end.
+module box_feet(length, raise = 5) {
+  foot = max(2 * $thickness, length / 6);
+  // A thickness of skirt stays under the bottom's slots
+  rise = raise - max($thickness, 3);
+  translate([foot, -rise]) rect([length - 2 * foot, 2 * rise], r = min(rise, 5));
+}
+
+// A hand slot, [width, height] with round ends, centred on the origin:
+// subtract it from the end of a crate or the side of a tray.
+module handle_slot(size = [80, 25]) {
+  rect(size, r = size[1] / 2 - 0.001, center = true);
+}
+
+// A half-round finger pull `d` across, centred on the origin: put it on
+// the edge of a lid or a drawer front and subtract it.
+module finger_pull(d = 20) {
+  circle(d = d);
 }
 
 // Divider that slides between two walls: tabs on both sides drop into

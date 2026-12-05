@@ -54,3 +54,23 @@ module joint_test(kerfs = [0.1, 0.15, 0.2], size = [40, 20], finger = undef, lab
       }
   }
 }
+
+// Hinge gauge: a strip with one living hinge for each spacing in
+// `spacings`, each `width` long and labelled with its spacing, so you can
+// bend every one by hand before cutting the real part. `height` is the
+// hinges' own: make it that of the hinge you plan, since a taller hinge
+// bends more easily. `pattern` and `bridge` are living_hinge()'s.
+module hinge_gauge(spacings = [1, 1.5, 2, 3], height = 40, width = 20, pattern = "straight", bridge = 3, labels = true) {
+  n = len(spacings);
+  foot = labels ? 8 : 0;
+  land = 12;
+  rect([n * (width + land) + land, height + foot], r = 2);
+  for (i = [0:n - 1]) translate([land + i * (width + land), 0]) {
+    // A hinge runs out through the top edge and stops at the label's foot
+    translate([0, foot]) living_hinge([width, height], spacing = spacings[i], bridge = bridge, pattern = pattern);
+    if (labels) {
+      line([0, foot], [width, foot]);
+      engrave() translate([width / 2, 2.5]) text(str(spacings[i]), size = 3.5, halign = "center");
+    }
+  }
+}

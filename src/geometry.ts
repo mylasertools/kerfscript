@@ -80,6 +80,8 @@ export interface PartShape {
   // Pressed into the part it is glued to, as an inlay: they overlap on
   // purpose
   pressFit?: boolean;
+  // Meant to touch nothing in the assembly: a ball, a loose piece
+  free?: boolean;
   // Cut mirrored, left to right
   mirrored?: boolean;
   // Which of the part() call's copies these are, 1 up, when mirror per

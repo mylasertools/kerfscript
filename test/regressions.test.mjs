@@ -725,7 +725,13 @@ test('wall() never cuts a piece longer than max_length, and its pieces meet end 
     const r = render(`use <kerf/hinge>\n$thickness = 3;\nwall(${outline}, 30, ${opts});`, {
       kerf: 0,
     });
-    assert.deepEqual(r.warnings, [], opts);
+    // The 10 mm wide outline bends tighter than its hinge should, and says so
+    assert.deepEqual(
+      r.warnings.filter((w) => !/may crack/.test(w)),
+      [],
+      opts,
+    );
+    assert.equal(r.warnings.length > 0, /300/.test(outline), opts);
     const strips = r.assembly.filter((p) => /strip/.test(p.name));
     for (const p of r.parts.filter((p) => /strip/.test(p.name)))
       assert.ok(p.width <= max + 1e-6, `${opts}: ${p.name} ${p.width}`);
@@ -1225,4 +1231,17 @@ test('splitting a part counts its pieces against the part limit', () => {
       .length,
     4,
   );
+});
+
+test("a file's own module or function wins over a library's of the same name, wherever use is", () => {
+  const lib =
+    'module ring(d) { echo("lib"); circle(d = d); }\nfunction twice(x) = 2 * x;\nmodule both(d) { ring(d); echo(twice(d)); }';
+  const own = 'module ring(d) { echo("mine"); rect([d, 2]); }\nfunction twice(x) = 3 * x;\n';
+  const body = 'ring(40); both(10); echo(twice(1));';
+  for (const src of [`${own}use <lib.kerf>\n${body}`, `use <lib.kerf>\n${own}${body}`]) {
+    const r = render(src, { resolve: () => lib, layout: 'none' });
+    assert.deepEqual(r.warnings, []);
+    // The library goes on using its own ring() and twice()
+    assert.deepEqual(r.echoes, ['mine', 'lib', '20', '3']);
+  }
 });

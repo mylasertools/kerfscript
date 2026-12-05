@@ -1,5 +1,73 @@
 # Changelog
 
+<<<<<<< HEAD
+## 0.14.0 (unreleased)
+
+New:
+
+- `box()` from `kerf/box` makes more kinds of box. `bottom = "inset"`
+  sets the bottom `raise` up inside the walls, with tabs through slots in
+  all four, and `skirt = "feet"` arches the walls under it so the box
+  stands on its corners. `lid` takes the name of a lid that comes off:
+  `"lift"` (a flat lid with an insert glued under it), `"slide"` (out to
+  the front between rails glued inside the sides), `"pivot"` (turning on
+  two ears in round holes in the sides) and `"telescope"` (a second,
+  shallow box over the first, `lid_height` deep). Each opens in a 3D
+  view. `handles = true` cuts a hand slot in both sides. `size` stays the
+  outside of the whole box, lid included.
+- `handle_slot(size)` and `finger_pull(d)` in `kerf/box`: the hand slot
+  of a crate end and the finger notch of a lid or a drawer front, to
+  subtract from parts of your own.
+- Living hinge patterns: `living_hinge(pattern = ...)` cuts `"wave"`,
+  `"chevron"`, `"lattice"` (each cut opened into a diamond) and `"loop"`
+  (each cut opened into two rounded loops) as well as `"straight"`.
+  `flex_rect()`, `flex_box()`, `flex_strip()` and `wall()` pass `pattern`
+  on.
+- `min_bend_radius(height, spacing, bridge, cut, pattern, strain, give)`
+  in `kerf/hinge` estimates the tightest inside radius a hinge bends
+  round, from how far its strips can twist before they shear or press on
+  each other. `flex_box()` and `flex_strip()` warn about a bend tighter
+  than that, and `hinge_check()` does the same for a hinge of your own.
+- `hinge_gauge()` in `kerf/calibration`: a strip of hinges at several
+  spacings, labelled, to bend by hand before you cut the real part.
+- `kerf/patterns`: `pattern_fill(pattern, cell, web, border)` cuts a
+  pattern of openings out of any area, for lantern sides, screens,
+  trivets and grilles: `"hex"`, `"circles"`, `"squares"`, `"diamonds"`,
+  `"brick"`, `"slots"` and a seeded `"voronoi"`. It keeps a solid border,
+  round the area's own holes too, and cuts only whole openings.
+  `pattern_cells()` gives the openings alone, to score or engrave as a
+  texture.
+- `pattern(whole = true)` leaves out the copies the edge of the area
+  would clip.
+- `voronoi(points, box)` returns the cell of each point as a polygon.
+- `kerf/layout`: `around(n, r)` sets its children round a circle, each
+  facing out, with `$around` the copy's number; `around_width(n, r)` is
+  how wide flat panels are to meet edge to edge.
+- `warn(...)` adds a warning of your own to the ones the renderer gives,
+  so a library can say that a size is unwise without stopping.
+- A placed part that touches nothing warns: no other part, no hardware
+  and not the ground the model stands on. A gap of up to the part's own
+  thickness counts as touching. `part(loose = true)` is for a part meant
+  to lie loose, or held by hardware that is not drawn.
+- `$paint = false` leaves a design unpainted: `paint =` on parts and
+  paint layers draw nothing, so one setting switches the finish.
+- A menu label can be in quotes, to hold a comma or a colon:
+  `// [a:"Red, cream and blue", b:Green]`.
+
+Changes:
+
+- `living_hinge()` with no `cut` given cuts one cut to a line, not two,
+  where two would leave the strips between bridges shorter than a
+  thickness and a half: in 3 mm sheet, a hinge less than 33 mm tall. Such
+  a hinge had strips too short to twist and cracked at tight bends. Give
+  `cut` to keep the cuts a design had.
+- A module or function you define yourself wins over a library's of the
+  same name wherever your `use` line is. Before, the library's replaced
+  yours without a word when `use` came after your definition.
+- The `box.kerf` example has settings for the lid, the bottom, feet and
+  handles.
+>>>>>>> 1d9a318 (0.14 work in progress: box lids and bottoms, hinge patterns, pattern fills, around(), warn(), floating parts)
+
 ## 0.13.3 (2026-12-04)
 
 Fixes:
@@ -85,7 +153,7 @@ Changes:
   of living hinges out of any layout, `true` keeps them in the print
   layout. A mark of `result.assembly` that is a living hinge's cuts has
   `hinge: true`.
-
+=======
 ## 0.13.0 (2026-12-01)
 
 New:

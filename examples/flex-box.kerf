@@ -24,9 +24,11 @@ $thickness = 3; // [1.5:0.5:4]
 $kerf = 0.15; // [0:0.01:0.3]
 // Distance between the hinge cuts: closer bends easier
 spacing = 1.5; // [1:0.25:3]
+// The cuts of the hinges
+pattern = "straight"; // [straight:Straight, wave:Wave, chevron:Chevron, lattice:Diamonds, loop:Loops]
 
 /* [Hidden] */
 $material = "plywood";
 $fn = 64;
 
-flex_box([width, depth, height], r = radius, lid = lid, spacing = spacing);
+flex_box([width, depth, height], r = radius, lid = lid, spacing = spacing, pattern = pattern);

@@ -37,7 +37,18 @@ import {
   type Fold,
   type Shape,
 } from './geometry.js';
-import { fingerCount, fingerHoles, fingerRect, livingHinge, tslot, type Edge } from './joinery.js';
+import {
+  fingerCount,
+  fingerHoles,
+  fingerRect,
+  HINGE_PATTERNS,
+  hingeCut,
+  hingePitch,
+  livingHinge,
+  tslot,
+  type Edge,
+  type HingePattern,
+} from './joinery.js';
 import { catmullRom } from './functions.js';
 import { contourLines, insideTest, streamlines } from './plot.js';
 
@@ -562,11 +573,16 @@ export class Evaluator {
           this.hoist(body, libEnv);
           for (const ls of body)
             if (ls.kind === 'assign') this.assign(ls.name, this.expr(ls.value, libEnv), libEnv);
+          // A definition of the file's own wins over a library's of the
+          // same name, wherever its `use` line is
+          const mine = (d: ModDef | FnDef | undefined) => !!d && d.pos?.file === s.pos.file;
           for (const [k, v] of libEnv.mods) {
+            if (mine(env.mods.get(k))) continue;
             this.clash('module', k, env.mods.get(k), v);
             env.mods.set(k, v);
           }
           for (const [k, v] of libEnv.fns) {
+            if (mine(env.fns.get(k))) continue;
             this.clash('function', k, env.fns.get(k), v);
             env.fns.set(k, v);
           }
@@ -2338,6 +2354,8 @@ export class Evaluator {
       pattern: (c) => {
         const [dx, dy] = this.vec2(this.arg(c.args, 'spacing', 0, 10), 'spacing');
         const stagger = this.num(this.arg(c.args, 'stagger', 1, 0), 'pattern', 'stagger');
+        // whole = true: only the copies that lie wholly inside the area
+        const wholeOnly = truthy(this.arg(c.args, 'whole', 2, false));
         if (!(dx > 0 && dy > 0)) throw new Error('spacing must be more than 0');
         const [tile, ...rest] = c.childList();
         if (!tile || !rest.length)
@@ -2406,6 +2424,7 @@ export class Evaluator {
               p.some((q, k) => crossesBox(p[k ? k - 1 : p.length - 1], q, b)),
             );
             const whole = corners.every(Boolean) && !edge;
+            if (wholeOnly && !whole) continue;
             const m: Matrix = [1, 0, 0, 1, ox, oy];
             for (const [k, l] of transform({ layers: tile.layers, parts: [] }, m).layers)
               add(
@@ -2883,6 +2902,9 @@ export class Evaluator {
         if (side === 'back' && this.layers.get(name)?.mode === 'cut')
           throw new Error('a cut layer has no back: only marks go on the back face');
         if (side === 'back') c.env.vars.set('$mirrored', !truthy(this.dyn(c.env, '$mirrored')));
+        // $paint = false: nothing is painted, so a paint layer draws nothing
+        if (this.layers.get(name)?.mode === 'paint' && this.dyn(c.env, '$paint') === false)
+          return emptyShape();
         return retag(c.children(), side === 'back' ? this.backLayer(name) : name);
       },
       part: (c) => {
@@ -2921,6 +2943,7 @@ export class Evaluator {
         // inlay, so the two overlap on purpose
         const pressFit = truthy(this.arg(c.args, 'press_fit', -1, false));
         if (pressFit && glue === undefined) throw new Error('press_fit goes with glue = "host"');
+        const free = truthy(this.arg(c.args, 'loose', -1, false));
         // split = true, or [w, h]: cut into pieces that fit, joined by
         // jigsaw knobs
         const splitArg = this.arg(c.args, 'split', -1);
@@ -2971,11 +2994,13 @@ export class Evaluator {
         // paint = "red": the part's colour in the 3D view and the print
         // layout; it stays on its material's sheet
         const paintArg = this.arg(c.args, 'paint', -1);
-        const paint = paintArg === undefined ? undefined : paintColor(toText(paintArg));
-        if (paintArg !== undefined && !paint)
+        const painted = paintArg === undefined ? undefined : paintColor(toText(paintArg));
+        if (paintArg !== undefined && !painted)
           throw new Error(
             `paint must look like "#c8372d" or be a colour's name, as "red", got ${show(paintArg)}`,
           );
+        // $paint = false leaves every part bare
+        const paint = this.dyn(c.env, '$paint') === false ? undefined : painted;
         // print = "body": in the print layout, the parts with one print
         // name are one object, as the assembly has them; $print gives it
         // to every part inside, and "" leaves a part out of any
@@ -3153,6 +3178,7 @@ export class Evaluator {
             ...(hang && { hang: flip ? { ...hang, at: [-hang.at[0], hang.at[1]] as Pt } : hang }),
             ...(split && { split }),
             ...(pressFit && { pressFit: true }),
+            ...(free && { free: true }),
             ...(mine ? { placements: mine } : {}),
             ...(stack > 1 ? { stack } : {}),
             // A mirrored copy bends as the mirror image of the part
@@ -3460,6 +3486,13 @@ export class Evaluator {
         this.assert(c.args);
         return c.children();
       },
+      // A warning of the program's own, listed with the renderer's
+      warn: (c) => {
+        const text = this.echoText(c.args);
+        this.charge(Math.ceil(text.length / CHARS_PER_ITEM), c.args.at);
+        this.warn(`${text} (${where(c.args.at, false)})`);
+        return c.children();
+      },
       finger_rect: (c) => {
         const [w, h] = this.vec2(this.arg(c.args, 'size', 0), 'size');
         const edges = this.edges(this.arg(c.args, 'edges', 1, 'out'));
@@ -3487,15 +3520,27 @@ export class Evaluator {
         const [w, h] = this.vec2(this.arg(c.args, 'size', 0), 'size');
         const spacing = this.num(this.arg(c.args, 'spacing', 1, 1.5), 'living_hinge', 'spacing');
         const bridge = this.num(this.arg(c.args, 'bridge', 2, 3), 'living_hinge', 'bridge');
+        const pattern = String(this.arg(c.args, 'pattern', 4, 'straight'));
+        if (!(HINGE_PATTERNS as readonly string[]).includes(pattern))
+          throw new Error(
+            `living_hinge(): pattern must be one of ${HINGE_PATTERNS.map((n) => `"${n}"`).join(', ')}, not "${pattern}"`,
+          );
+        if (spacing <= 0 || bridge <= 0)
+          throw new Error('spacing, bridge and cut must be positive');
         const cut = this.num(
-          this.arg(c.args, 'cut', 3, Math.max(bridge * 2, (h - 3 * bridge) / 2)),
+          this.arg(c.args, 'cut', 3, hingeCut(Math.abs(h), bridge, this.thickness(c.env))),
           'living_hinge',
           'cut',
         );
-        if (spacing <= 0 || bridge <= 0 || cut <= 0)
-          throw new Error('spacing, bridge and cut must be positive');
-        this.spend((Math.abs(w) / spacing + 1) * (Math.abs(h) / (cut + bridge) + 2) * 2);
-        return hingeShape(livingHinge(w, h, spacing, bridge, cut));
+        if (cut <= 0) throw new Error('spacing, bridge and cut must be positive');
+        const per =
+          pattern === 'loop' ? 50 : pattern === 'wave' ? 12 : pattern === 'straight' ? 2 : 6;
+        this.spend(
+          (Math.abs(w) / hingePitch(spacing, pattern as HingePattern) + 1) *
+            (Math.abs(h) / (cut + bridge) + 2) *
+            per,
+        );
+        return hingeShape(livingHinge(w, h, spacing, bridge, cut, pattern as HingePattern));
       },
     };
 

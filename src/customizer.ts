@@ -53,6 +53,23 @@ function literal(e: Expr): { ok: boolean; value?: Value } {
   }
 }
 
+// `text` cut at each `sep` that is not inside double quotes, into no more
+// than `most` pieces: "a:\"Red, cream and blue\", b:Green" at "," is two
+function splitOutsideQuotes(text: string, sep: string, most = Infinity): string[] {
+  const out: string[] = [];
+  let quoted = false;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') quoted = !quoted;
+    else if (text[i] === sep && !quoted && out.length < most - 1) {
+      out.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(text.slice(from));
+  return out;
+}
+
 // A menu worked out by a function, as `// [figure_names("easter")]`: the
 // call run with the program's built-in libraries, a list of names or of
 // [value, label]. Undefined when it is not a call or does not give a list.
@@ -141,8 +158,11 @@ export function parameters(source: string): { parameters: Parameter[] } {
         body.includes(',') ||
         (/[a-zA-Z"]/.test(body) && !/^-?[\d.]+(:-?[\d.]+){0,2}$/.test(body))
       ) {
-        p.options = body.split(',').map((raw) => {
-          const [val, label] = raw.split(':').map((x) => x.trim().replace(/^"|"$/g, ''));
+        p.options = splitOutsideQuotes(body, ',').map((raw) => {
+          // value:label, either in quotes when it holds a comma or a colon
+          const [val, label] = splitOutsideQuotes(raw, ':', 2).map((x) =>
+            x.trim().replace(/^"|"$/g, ''),
+          );
           const num = parseNumber(val);
           const value = p.type === 'number' && num !== undefined ? num : val;
           return { name: label ?? val, value };

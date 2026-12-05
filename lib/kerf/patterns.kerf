@@ -1,0 +1,90 @@
+// kerf/patterns: openwork and textures that fill an area with a pattern.
+// Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
+//
+// For lantern sides, lamp shades, screens, trivets and grilles, cut; and,
+// scored or engraved, for brick, tile and plank textures.
+
+// The names pattern_fill() and pattern_cells() take
+function pattern_names() = ["hex", "circles", "squares", "diamonds", "brick", "slots", "voronoi"];
+
+// The children's area with a pattern of openings cut out of it: `cell` is
+// the size of one repeat and `web` the material left between openings. A
+// `border` this wide stays solid round the edge, and round every hole
+// already in the area; only whole openings are cut, so none leaves a
+// sliver at the border. `round` rounds the openings' corners, and `seed`
+// picks which "voronoi" you get.
+module pattern_fill(pattern = "hex", cell = 10, web = 2, border = undef, round = 0, seed = 1) {
+  difference() {
+    children();
+    pattern_cells(pattern, cell, web, border, round, seed) children();
+  }
+}
+
+// The openings pattern_fill() cuts, on their own: engrave() or score()
+// them for a texture, or subtract them yourself.
+module pattern_cells(pattern = "hex", cell = 10, web = 2, border = undef, round = 0, seed = 1) {
+  edge = is_undef(border) ? max(web, $thickness) : border;
+  assert(len([for (p = pattern_names()) if (p == pattern) p]) == 1,
+    str("Unknown pattern \"", pattern, "\": use one of ", pattern_names()));
+  assert(cell > web && web > 0, "cell must be more than web, and web more than 0");
+  hole = cell - web;
+  if (pattern == "voronoi") {
+    // Points scattered over the area's box, about one for each cell
+    measure() {
+      children();
+      if (!is_undef($bounds)) {
+        b = $bounds;
+        nx = max(1, round((b[2] - b[0]) / cell));
+        ny = max(1, round((b[3] - b[1]) / cell));
+        // One in each square of a grid, anywhere in its middle 70%, so
+        // the cells come out much the same size
+        jx = rands(0.15, 0.85, nx * ny, seed);
+        jy = rands(0.15, 0.85, nx * ny, seed + 1);
+        pts = [for (j = [0:ny - 1], i = [0:nx - 1]) [b[0] + (i + jx[j * nx + i]) * (b[2] - b[0]) / nx, b[1] + (j + jy[j * nx + i]) * (b[3] - b[1]) / ny]];
+        grow = max(b[2] - b[0], b[3] - b[1]);
+        cells = voronoi(pts, [b[0] - grow, b[1] - grow, b[2] + grow, b[3] + grow]);
+        // Each cell shrunk by half a web, cut where the border starts,
+        // and what that leaves too thin to cut dropped
+        offset(r = web / 2) offset(delta = -web / 2 - web / 2)
+          intersection() {
+            for (cl = cells) if (len(cl) > 2) offset(delta = -web / 2) polygon(cl);
+            offset(delta = -edge + web / 2) children();
+          }
+      }
+    }
+  } else {
+    // [x spacing, y spacing], stagger of every other row
+    grid = pattern == "squares" ? [cell, cell, 0]
+      : pattern == "diamonds" || pattern == "brick" ? [cell, cell / 2, 0.5]
+      : pattern == "slots" ? [cell / 2, cell, 0.5]
+      : [cell, cell * sin(60), 0.5];
+    // An opening at the middle of the area's box, so the pattern sits
+    // evenly in it
+    measure() {
+      children();
+      if (!is_undef($bounds)) {
+        mid = [($bounds[0] + $bounds[2]) / 2, ($bounds[1] + $bounds[3]) / 2];
+        translate(mid) pattern([grid[0], grid[1]], stagger = grid[2], whole = true) {
+          pattern_cell(pattern, cell, web, round);
+          translate(-mid) offset(delta = -edge) children();
+        }
+      }
+    }
+  }
+}
+
+// One opening of a pattern, centred on the origin.
+module pattern_cell(pattern = "hex", cell = 10, web = 2, round = 0) {
+  hole = cell - web;
+  r = min(round, hole / 4);
+  if (pattern == "circles") circle(d = hole);
+  else if (pattern == "slots") {
+    // Tall slots with round ends, each half a cell from the next
+    wide = max(0.5, cell / 2 - web);
+    rect([wide, cell - web], r = wide / 2 - 0.001, center = true);
+  } else if (r > 0) offset(r = r) offset(delta = -r) pattern_cell(pattern, cell, web, 0);
+  else if (pattern == "hex") rotate(30) circle(d = hole / cos(30), $fn = 6);
+  else if (pattern == "squares") rect([hole, hole], center = true);
+  else if (pattern == "diamonds") rotate(45) rect([(cell / 2 - web) * sqrt(2), (cell / 2 - web) * sqrt(2)], center = true);
+  else if (pattern == "brick") rect([hole, cell / 2 - web], center = true);
+}

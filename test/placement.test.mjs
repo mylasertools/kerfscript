@@ -836,3 +836,31 @@ test('a mirrored copy of a bent part bends as its mirror image', async () => {
     }
   }
 });
+
+test('around() sets its children round a circle, each facing out', () => {
+  const r = render(`use <kerf/layout>
+$thickness = 3;
+w = around_width(6, 37);
+echo(w);
+around(6, 40) part(str("wall ", $around), at = [-w / 2, 3, 0], rotate = [90, 0, 0]) rect([w, 50]);
+around(3, 20, start = 0, sweep = 90) echo($around, $around_angle);`);
+  assert.deepEqual(r.warnings, []);
+  assert.equal(
+    Math.round(Number(r.echoes[0]) * 1000) / 1000,
+    Math.round(2 * 37 * Math.tan(Math.PI / 6) * 1000) / 1000,
+  );
+  assert.deepEqual(r.echoes.slice(1), ['0, 0', '1, 45', '2, 90']);
+  assert.equal(r.assembly.length, 6);
+  // Every wall's middle is 38.5 mm from the axis, and its face looks away from it
+  for (const p of r.assembly) {
+    const m = p.matrix;
+    const at = (x, y, z) =>
+      [0, 1, 2].map((i) => m[4 * i] * x + m[4 * i + 1] * y + m[4 * i + 2] * z + m[4 * i + 3]);
+    const w = p.outline[0].reduce((s, q) => Math.max(s, q[0]), 0);
+    const mid = at(w / 2, 25, 1.5);
+    assert.ok(Math.abs(Math.hypot(mid[0], mid[1]) - 38.5) < 1e-6, p.name);
+    // The top face, the one that takes engraving
+    const out = at(w / 2, 25, 3);
+    assert.ok(Math.hypot(out[0], out[1]) > Math.hypot(mid[0], mid[1]), `${p.name} faces out`);
+  }
+});

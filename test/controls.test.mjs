@@ -143,3 +143,19 @@ test('$view says how a flat picture shows the design and is never a setting', as
     ['width'],
   );
 });
+
+test('a menu label in quotes keeps its commas and colons', async () => {
+  const { parameters } = await import('../dist/index.js');
+  const { parameters: p } = parameters(
+    'c = "a"; // [a:"Red, cream and blue", b:Green, c:"Ratio 1:2"]\nd = 1; // [1:One, 2:Two]',
+  );
+  assert.deepEqual(p[0].options, [
+    { name: 'Red, cream and blue', value: 'a' },
+    { name: 'Green', value: 'b' },
+    { name: 'Ratio 1:2', value: 'c' },
+  ]);
+  assert.deepEqual(p[1].options, [
+    { name: 'One', value: 1 },
+    { name: 'Two', value: 2 },
+  ]);
+});

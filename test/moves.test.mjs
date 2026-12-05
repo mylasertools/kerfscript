@@ -389,3 +389,30 @@ test('a stage named inside another comes before it', () => {
     ],
   );
 });
+
+test('a placed part that touches nothing warns, unless it is loose, near enough or on the ground', () => {
+  const warns = (src) =>
+    render(`$thickness = 3;
+${src}`).warnings.filter((w) => /touch(es)? nothing/.test(w));
+  const floor = 'part("Floor", at = [0, 0, 0]) rect([60, 60]);';
+  assert.match(
+    warns(`${floor} part("Cloud", at = [10, 10, 40]) rect([20, 20]);`)[0],
+    /^Part "Cloud" touches nothing in the assembly/,
+  );
+  // Marked loose, a washer's width away, on the ground beside it, or on a rod
+  assert.deepEqual(
+    warns(`${floor} part("Ball", at = [10, 10, 40], loose = true) rect([20, 20]);`),
+    [],
+  );
+  assert.deepEqual(warns(`${floor} part("Wheel", at = [10, 10, 5.5]) rect([20, 20]);`), []);
+  assert.deepEqual(warns(`${floor} part("Mat", at = [200, 0, 0]) rect([20, 20]);`), []);
+  assert.deepEqual(
+    warns(
+      `${floor} part("Sign", at = [10, 10, 40]) rect([20, 20]); hardware("dowel", [20, 20, 0], [20, 20, 45], 4);`,
+    ),
+    [],
+  );
+  // One part alone, and parts with no placement, are not an assembly
+  assert.deepEqual(warns('part("Only", at = [0, 0, 50]) rect(20);'), []);
+  assert.deepEqual(warns('part("a") rect(20); part("b") rect(20);'), []);
+});

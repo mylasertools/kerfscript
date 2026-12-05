@@ -440,6 +440,55 @@ export const FUNCTIONS: Record<string, Builtin> = {
       }
     return rows[rows.length - 1][1];
   }),
+  // The Voronoi cell of each point: the box cut down by the line half way
+  // to every other point, nearest first, stopping once no farther point
+  // can reach the cell
+  voronoi: def('points, box', (a, c) => {
+    const p = pts(a[0], 'voronoi', c);
+    const b = list(a[1], 'voronoi', c).map((v) => num(v, 'voronoi'));
+    if (b.length !== 4 || !(b[2] > b[0] && b[3] > b[1]))
+      throw new Error('voronoi(): box must be [x0, y0, x1, y1]');
+    if (p.length > 5000) throw new Error('voronoi(): no more than 5000 points');
+    c.step(p.length * Math.min(p.length, 64) * 4);
+    return p.map(([px, py], i) => {
+      let cell: [number, number][] = [
+        [b[0], b[1]],
+        [b[2], b[1]],
+        [b[2], b[3]],
+        [b[0], b[3]],
+      ];
+      const others = p
+        .map(([x, y], j) => ({ j, x, y, d: (x - px) ** 2 + (y - py) ** 2 }))
+        .filter((o) => o.j !== i && o.d > 1e-18)
+        .sort((u, v) => u.d - v.d);
+      for (const o of others) {
+        // No point of the cell is farther than `reach`; a point more than
+        // twice that away cuts nothing off
+        const reach = Math.max(...cell.map(([x, y]) => (x - px) ** 2 + (y - py) ** 2));
+        if (o.d > 4 * reach) break;
+        // Keep the side of the line nearer p
+        const nx = o.x - px,
+          ny = o.y - py,
+          k = (nx * (o.x + px) + ny * (o.y + py)) / 2;
+        const side = ([x, y]: [number, number]) => nx * x + ny * y - k;
+        const next: [number, number][] = [];
+        for (let q = 0; q < cell.length; q++) {
+          const u = cell[q],
+            v = cell[(q + 1) % cell.length];
+          const su = side(u),
+            sv = side(v);
+          if (su <= 0) next.push(u);
+          if (su < 0 !== sv < 0 && su !== sv) {
+            const f = su / (su - sv);
+            next.push([u[0] + f * (v[0] - u[0]), u[1] + f * (v[1] - u[1])]);
+          }
+        }
+        cell = next;
+        if (cell.length < 3) break;
+      }
+      return cell.length < 3 ? [] : cell.map(([x, y]) => [x, y]);
+    });
+  }),
   rands: def('min, max, count, seed', (a) => {
     const lo = num(a[0], 'rands'),
       hi = num(a[1], 'rands'),

@@ -369,7 +369,9 @@ A program is a block. Evaluating a block:
    first, so it can be called anywhere in the block, also before it.
    `use` statements in the block are processed in this step too (see
    [Libraries](#libraries)). A later definition with the same name replaces
-   an earlier one.
+   an earlier one, except that a definition written in the block's own
+   file is never replaced by one a `use` statement brings in, whichever
+   comes first.
 2. Then each statement runs in order.
 
 A block has its own scope, created when the block starts. The bodies of

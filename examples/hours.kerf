@@ -474,7 +474,7 @@ if (output == "all" || output == "dial") {
   step(build_steps[4]) part("Hour wheel", at = at_d(M, d_hour), rotate = up(a_hour + o_hour)) wheel(z_hour, tube_hole, 8, 4);
   step(build_steps[4]) part("Dial", at = at_d(M, d_dial), rotate = up(0)) dial();
   step(build_steps[4]) part("Hour hand", at = at_d(M, d_hhand), rotate = up(a_hour)) hand(48, 10, 5, tube_hole, 6.5);
-  step(build_steps[4]) part("Minute hand", at = at_d(M, d_mhand), rotate = up(a_minute)) hand(84, 16, 4, rod_hole, 5.5);
+  step(build_steps[4]) part("Minute hand", at = at_d(M, d_mhand), rotate = up(a_minute), loose = true) hand(84, 16, 4, rod_hole, 5.5);
 }
 if (output == "all" || output == "pendulum") {
   // Front to back: the engraved layer, two channel layers, the back

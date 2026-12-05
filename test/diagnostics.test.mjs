@@ -67,7 +67,7 @@ test('errors in libraries show the library line', () => {
   const src = 'use <kerf/box>\nbox([10, "a", 3]);';
   const out = formatError(fail(src), src);
   assert.match(out, / --> <kerf\/box>:\d+:\d+\n/);
-  assert.match(out, /finger_rect\(\[w, d\]/);
+  assert.match(out, /d = size\[1\] - 2 \* over;/);
   assert.match(out, /= in module box\(\), called at design\.kerf:2:1/);
   const lib = 'module tab() rect(nope);';
   const own = 'use <tabs>\ntab();';
