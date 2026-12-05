@@ -215,6 +215,7 @@ module hang_hole(d = 5) {
 | `$min_width`      | `1.5`         | warn where a part's material is narrower than this; `0` turns it off                                   |
 | `$knob`           | `12`          | the size of the jigsaw knobs joining the pieces of a split part                                        |
 | `$view`           |               | at the top level: a flat picture shows the design `"assembled"` or `"apart"`; never a setting          |
+| `$front`          |               | at the top level: the side the front is on, `"-y"`, `"+y"`, `"-x"` or `"+x"`; never a setting          |
 | `$stands`         | `false`       | `true` for a model meant to stand: it warns if its weight's centre is not over what it stands on       |
 | `$paint`          | `true`        | `false` leaves everything unpainted: `paint =` on parts and paint layers draw nothing                  |
 | `$density`        | `0.6`         | the parts' density in g/cm³ for that check, plywood's by default                                       |

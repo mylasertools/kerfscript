@@ -133,6 +133,9 @@ const SPECIAL: Record<string, { value?: string; doc: string }> = {
   $view: {
     doc: 'At the top level, how a flat picture of the design shows it: `"assembled"` put together, `"apart"` as its parts laid out. Not set, the viewer chooses. Never a setting',
   },
+  $front: {
+    doc: 'At the top level, the side of the model its front is on: `"-y"` (as when not set), `"+y"`, `"-x"` or `"+x"`. Pictures and the 3D view look at the model from there. Never a setting',
+  },
   $sheet: { value: '[600, 400]', doc: 'Sheet size for packing' },
   $gap: { value: '3', doc: 'Space between packed parts and around the sheet edge' },
   $layout: {

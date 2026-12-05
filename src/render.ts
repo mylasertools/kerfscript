@@ -159,7 +159,14 @@ export interface RenderResult {
   // $view at the top level: how a flat picture of the design shows it,
   // put together or as its parts laid apart. Not set, the viewer chooses
   view?: 'assembled' | 'apart';
+  // $front at the top level: the side of the model its front is on, for
+  // pictures and the 3D view to look at it from. Not set, it is "-y"
+  front?: Front;
 }
+
+/** The sides a model's front can be on */
+export type Front = '-y' | '+y' | '-x' | '+x';
+const FRONTS: readonly Front[] = ['-y', '+y', '-x', '+x'];
 
 const perimeter = (p: [number, number][], closed: boolean) => {
   let s = 0;
@@ -1096,6 +1103,10 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
   const view = fileView === 'assembled' || fileView === 'apart' ? fileView : undefined;
   if (fileView !== undefined && !view)
     warnings.push('$view must be "assembled" or "apart"; it is left for the viewer to choose.');
+  const fileFront = g('$front');
+  const front = FRONTS.find((f) => f === fileFront);
+  if (fileFront !== undefined && !front)
+    warnings.push('$front must be "-y", "+y", "-x" or "+x"; the front is taken to be "-y".');
 
   return {
     sheets,
@@ -1115,6 +1126,7 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
     steps: res.steps,
     stages: res.stages,
     ...(view && { view }),
+    ...(front && { front }),
   };
 }
 

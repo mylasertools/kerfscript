@@ -53,6 +53,10 @@ New:
 - `part(print_whole = true)` keeps the print object the part is in whole,
   with supports, where the print layout would share it out. On the
   command line, `--whole` with `--print` does so for every object.
+- `$front = "+y"` (or `"-x"`, `"+x"`) at the top level says which side
+  of the model is its front, for wall art and anything facing away from
+  `-y`: the 3D view and the assembly instructions look at it from there.
+  `render()` gives it as `front`.
 - `layer(name, side = "both")` paints a paint layer's area on both faces
   of a part, for a flag or a hanging sign seen from either side.
 - A menu label can be in quotes, to hold a comma or a colon:

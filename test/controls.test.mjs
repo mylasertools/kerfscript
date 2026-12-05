@@ -144,6 +144,29 @@ test('$view says how a flat picture shows the design and is never a setting', as
   );
 });
 
+test('$front names the side a model faces, for pictures, and is never a setting', async () => {
+  const { parameters, render, instructionsHtml } = await import('../dist/index.js');
+  const src = (f) => `depth = 30;
+${f}
+part("wall", at = [0, 0, 0], rotate = [90, 0, 0]) rect([60, 40]);
+part("post", at = [0, depth, 0]) rect([8, 8]);`;
+  assert.equal(render(src('')).front, undefined);
+  for (const f of ['-y', '+y', '-x', '+x']) assert.equal(render(src(`$front = "${f}";`)).front, f);
+  const bad = render(src('$front = "north";'));
+  assert.equal(bad.front, undefined);
+  assert.ok(bad.warnings.some((w) => w.includes('$front must be "-y", "+y", "-x" or "+x"')));
+  assert.equal(render(src('$front = "+y";')).svg, render(src('')).svg);
+  assert.deepEqual(
+    parameters(src('$front = "+y";')).parameters.map((p) => p.name),
+    ['depth'],
+  );
+  // The instructions draw the model from its front
+  const page = (f) => instructionsHtml(render(src(f)), 'm');
+  assert.equal(page('$front = "-y";'), page(''));
+  assert.notEqual(page('$front = "+y";'), page(''));
+  assert.notEqual(page('$front = "+x";'), page('$front = "-x";'));
+});
+
 test('a menu label in quotes keeps its commas and colons', async () => {
   const { parameters } = await import('../dist/index.js');
   const { parameters: p } = parameters(
