@@ -1,6 +1,6 @@
 // Copyright (c) 2026 MyLaserTools. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-MyLaserTools-Commercial
 
-import { HIDDEN, HINGE, linesOn } from './geometry.js';
+import { HIDDEN, HINGE, linesOn, type Poly } from './geometry.js';
 import { joinLines } from './plot.js';
 import {
   bendRuns,
@@ -491,6 +491,22 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
       if (joinAll && lines.length > 1 && mode(k) !== 'guide') lines = joinLines(lines);
       if (regions.length || lines.length) layers.set(k, { regions, lines });
     }
+    // Paint goes on in the order the part first uses its layers, so a later
+    // layer covers an earlier one on the same face, as paint does. Two
+    // colours on one spot would both show, flickering or dark.
+    const covered = new Map<string, Poly[]>();
+    for (let i = painted.length - 1; i >= 0; i--) {
+      const m = painted[i];
+      const over = covered.get(m.side) ?? [];
+      const own = m.regions;
+      if (over.length) {
+        m.regions = difference(own, over);
+        m.lines = clipLines(m.lines, over, 'outside');
+      }
+      if (own.length) covered.set(m.side, over.length ? union([...over, ...own]) : own);
+    }
+    for (let i = painted.length - 1; i >= 0; i--)
+      if (!painted[i].regions.length && !painted[i].lines.length) painted.splice(i, 1);
     hidden.push(...hiddenFills(p.name, layers, defs));
     if (material.length) {
       // Paint under engraving and scoring, for 3D views

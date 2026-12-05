@@ -2897,14 +2897,22 @@ export class Evaluator {
           }
         }
         const side = this.arg(c.args, 'side', -1, 'front');
-        if (side !== 'front' && side !== 'back')
-          throw new Error(`side must be "front" or "back", got ${show(side)}`);
+        const paint = this.layers.get(name)?.mode === 'paint';
+        if (side !== 'front' && side !== 'back' && !(side === 'both' && paint))
+          throw new Error(
+            `side must be "front" or "back"${paint ? ' or "both"' : ''}, got ${show(side)}`,
+          );
         if (side === 'back' && this.layers.get(name)?.mode === 'cut')
           throw new Error('a cut layer has no back: only marks go on the back face');
         if (side === 'back') c.env.vars.set('$mirrored', !truthy(this.dyn(c.env, '$mirrored')));
         // $paint = false: nothing is painted, so a paint layer draws nothing
-        if (this.layers.get(name)?.mode === 'paint' && this.dyn(c.env, '$paint') === false)
-          return emptyShape();
+        if (paint && this.dyn(c.env, '$paint') === false) return emptyShape();
+        // Paint on both faces, as a flag or a hanging sign seen from both
+        // sides: the same area on each
+        if (side === 'both') {
+          const kids = c.children();
+          return merge([retag(kids, name), retag(kids, this.backLayer(name))]);
+        }
         return retag(c.children(), side === 'back' ? this.backLayer(name) : name);
       },
       part: (c) => {

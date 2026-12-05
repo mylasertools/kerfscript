@@ -115,3 +115,57 @@ test('$paint = false leaves parts and paint layers unpainted', () => {
   assert.equal(bare.sheets[0].svg.includes('<path'), true);
   assert.deepEqual(bare.warnings, []);
 });
+
+const areaOf = (regions) =>
+  regions.reduce((s, r) => {
+    let a = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, y0] = r[i];
+      const [x1, y1] = r[(i + 1) % r.length];
+      a += x0 * y1 - x1 * y0;
+    }
+    return s + a / 2;
+  }, 0);
+
+test('a later paint layer covers an earlier one on the same face', () => {
+  const r = render(`
+layer("red", mode = "paint", color = "red");
+layer("blue", mode = "paint", color = "blue");
+part("a", at = [0, 0, 0]) {
+  rect([60, 40], center = true);
+  layer("red") rect([20, 20], center = true);
+  layer("blue") translate([10, 0]) rect([20, 20], center = true);
+  layer("red", side = "back") translate([10, 0]) rect([20, 20], center = true);
+}`);
+  assert.deepEqual(r.warnings, []);
+  const marks = r.assembly[0].marks;
+  const red = marks.find((m) => m.layer === 'red' && m.side === 'front');
+  const blue = marks.find((m) => m.layer === 'blue');
+  // Red loses the half that blue covers; blue keeps all of it
+  assert.ok(Math.abs(areaOf(red.regions) - 200) < 1);
+  assert.ok(Math.abs(areaOf(blue.regions) - 400) < 1);
+  // Paint on the back face is not covered by paint on the front
+  const back = marks.find((m) => m.side === 'back');
+  assert.ok(Math.abs(areaOf(back.regions) - 400) < 1);
+  assert.equal(meshBodies(r).filter((b) => b.kind === 'mark').length, 3);
+});
+
+test('a paint layer can go on both faces', () => {
+  const src = (side) => `
+layer("red", mode = "paint", color = "red");
+part("flag", at = [0, 0, 0]) { rect([60, 40]); layer("red", side = ${side}) rect([30, 40]); }`;
+  const r = render(src('"both"'));
+  assert.deepEqual(r.warnings, []);
+  const sides = r.assembly[0].marks.map((m) => m.side).sort();
+  assert.deepEqual(sides, ['back', 'front']);
+  for (const m of r.assembly[0].marks) assert.ok(Math.abs(areaOf(m.regions) - 1200) < 1);
+  // Only paint has both faces; a mark is made on one face at a time
+  assert.throws(
+    () => render('part("a") { rect(10); engrave(side = "both") rect(2); }'),
+    /side must be "front" or "back"/,
+  );
+  assert.throws(
+    () => render('part("a") { rect(10); layer("x", side = "both") rect(2); }'),
+    /side must be "front" or "back", got/,
+  );
+});

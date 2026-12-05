@@ -242,7 +242,10 @@ layer("pocket", mode = "fill", color = "#00aa00") ...
 Use `layer(name, mode, color)` to define a custom layer. Its mode is
 `"cut"`, `"line"`, `"fill"`, `"guide"` or `"paint"`; a paint layer is
 never cut or engraved, only shown in 3D views and the print layout. Its
-colour is a hex colour or a name, as `"red"`.
+colour is a hex colour or a name, as `"red"`. Paint goes on in the order
+a part first uses its paint layers, so a later one covers an earlier one
+where they overlap. `layer(name, side = "both")` paints the same area on
+both faces, for a flag or a sign seen from either side.
 
 Marks can go on a part's **back face** too: `engrave(side = "back")`,
 `score(side = "back")` or `layer(name, side = "back")`. Draw them where

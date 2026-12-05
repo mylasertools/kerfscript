@@ -516,7 +516,7 @@ export const SIGNATURES: Signature[] = [
     params: [
       p(
         'side',
-        '"front", or "back" for the face underneath, made after turning the part over',
+        '"front", or "back" for the face underneath, made after turning the part over; a paint layer can be "both"',
         '"front"',
       ),
     ],
@@ -557,7 +557,7 @@ export const SIGNATURES: Signature[] = [
       named('bleed', "How far past the part's edge it may print", '0'),
       named(
         'side',
-        '"front", or "back" for the face underneath, made after turning the part over',
+        '"front", or "back" for the face underneath, made after turning the part over; a paint layer can be "both"',
         '"front"',
       ),
     ],

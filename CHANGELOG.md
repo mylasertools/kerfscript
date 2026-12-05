@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## 0.14.0 (unreleased)
 
 New:
@@ -51,6 +50,8 @@ New:
   to lie loose, or held by hardware that is not drawn.
 - `$paint = false` leaves a design unpainted: `paint =` on parts and
   paint layers draw nothing, so one setting switches the finish.
+- `layer(name, side = "both")` paints a paint layer's area on both faces
+  of a part, for a flag or a hanging sign seen from either side.
 - A menu label can be in quotes, to hold a comma or a colon:
   `// [a:"Red, cream and blue", b:Green]`.
 
@@ -66,7 +67,12 @@ Changes:
   yours without a word when `use` came after your definition.
 - The `box.kerf` example has settings for the lid, the bottom, feet and
   handles.
->>>>>>> 1d9a318 (0.14 work in progress: box lids and bottoms, hinge patterns, pattern fills, around(), warn(), floating parts)
+
+Fixes:
+
+- Two paint layers that overlap on a part's face no longer show as a
+  dark, flickering patch in 3D views and the print layout: the layer the
+  part uses later covers the earlier one, as paint would.
 
 ## 0.13.3 (2026-12-04)
 
@@ -153,7 +159,7 @@ Changes:
   of living hinges out of any layout, `true` keeps them in the print
   layout. A mark of `result.assembly` that is a living hinge's cuts has
   `hinge: true`.
-=======
+
 ## 0.13.0 (2026-12-01)
 
 New:
