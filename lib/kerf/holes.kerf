@@ -1,0 +1,101 @@
+// kerf/holes: rows and patterns of holes, to subtract from a part: a
+// pegboard's grid, stitching along an edge, and the screw holes of fans,
+// boards, motors and screen mounts by name.
+// Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
+
+// A grid of `cols` by `rows` holes `d` across, `pitch` apart (a number,
+// or [across, up]), centred on the origin: pegboards, cribbage boards,
+// shelf pins. `stagger = true` moves every other row half a pitch along.
+module peg_holes(cols, rows, pitch = 25.4, d = 6, stagger = false) {
+  p = is_list(pitch) ? pitch : [pitch, pitch];
+  for (j = [0:rows - 1], i = [0:cols - 1])
+    translate([(i - (cols - 1) / 2 + (stagger && j % 2 == 1 ? 0.5 : 0)) * p[0], (j - (rows - 1) / 2) * p[1]])
+      circle(d = d);
+}
+
+// Where stitch_holes() puts its holes along the path through `points`:
+// as near `pitch` apart as divides the path evenly, from one end to the
+// other, or round it with `closed = true`; `inset` mm to the left of the
+// path, which is inside an outline drawn anticlockwise.
+function stitch_points(points, pitch = 4, closed = false, inset = 0) =
+  let (
+    path = closed ? concat(points, [points[0]]) : points,
+    L = path_length(path),
+    n = max(1, round(L / pitch)),
+    step = L / n
+  )
+  [for (i = [0:closed ? n - 1 : n]) let (s = i * step, a = heading_at(path, s) + 90)
+    point_at(path, s) + inset * [cos(a), sin(a)]];
+
+// Holes `d` across for hand stitching leather, felt or card along the
+// path through `points`, `pitch` apart or a little less so they divide it
+// evenly. With `closed = true` they go round the outline, and `inset`
+// moves them in from it, to the left of the path: inside an outline
+// drawn anticlockwise, as circle() and rect() are.
+module stitch_holes(points, pitch = 4, d = 1.2, closed = false, inset = 0) {
+  for (p = stitch_points(points, pitch, closed, inset)) translate(p) circle(d = d);
+}
+
+// Screw holes by name, centred on the origin: [hole d, [x, y] of each].
+// Fans by size (fan 40 to fan 140), their screw holes on a square, and the
+// screen mounts VESA 75, 100 and 200; boards by their holes, as the maker's
+// drawing gives them; stepper motors by frame size, with the hole for the
+// boss round the shaft listed apart in mount_bore().
+MOUNTS = [
+  ["fan 40", [3.4, 32]],
+  ["fan 50", [4.3, 40]],
+  ["fan 60", [4.3, 50]],
+  ["fan 70", [4.3, 60]],
+  ["fan 80", [4.3, 71.5]],
+  ["fan 92", [4.3, 82.5]],
+  ["fan 120", [4.3, 105]],
+  ["fan 140", [4.3, 124.5]],
+  ["vesa 75", [4.5, 75]],
+  ["vesa 100", [4.5, 100]],
+  ["vesa 200", [6.5, 200]],
+  ["nema 17", [3.4, 31]],
+  ["nema 23", [5.2, 47.14]],
+  ["raspberry pi", [2.7, [58, 49]]],
+  ["raspberry pi zero", [2.7, [58, 23]]],
+  ["arduino uno", [3.2, [[13.97, 2.54], [15.24, 50.8], [66.04, 7.62], [66.04, 35.56]], [68.58, 53.34]]],
+  ["arduino mega", [3.2, [[13.97, 2.54], [15.24, 50.8], [66.04, 7.62], [66.04, 35.56], [90.17, 50.8], [96.52, 2.54]], [101.6, 53.34]]]
+];
+
+// The bore for the boss round a motor's shaft, and for a fan, the round
+// opening its blades turn in: a diameter, 0 for none
+MOUNT_BORES = [
+  ["fan 40", 38], ["fan 50", 48], ["fan 60", 57], ["fan 70", 67], ["fan 80", 76],
+  ["fan 92", 88], ["fan 120", 116], ["fan 140", 136],
+  ["nema 17", 22.5], ["nema 23", 38.5]
+];
+
+// The entry for a mount by name, or an error that lists the names
+function mount_entry(name) =
+  let (k = lower(name), hit = [for (e = MOUNTS) if (e[0] == k) e[1]])
+  len(hit) ? hit[0] : assert(false, str("mount_holes(): no mount \"", name, "\"; there are ", join([for (e = MOUNTS) e[0]], ", ")));
+
+// The names mount_holes() knows.
+function mount_names() = [for (e = MOUNTS) e[0]];
+
+// The screw holes of a mount by name, as [x, y] centres about the origin.
+function mount_points(name) =
+  let (m = mount_entry(name), at = m[1])
+  is_num(at) ? [for (x = [-1, 1], y = [-1, 1]) [x, y] * at / 2] :
+  !is_list(at[0]) ? [for (x = [-1, 1], y = [-1, 1]) [x * at[0], y * at[1]] / 2] :
+  [for (p = at) p - m[2] / 2];
+
+// The diameter of a mount's screw holes.
+function mount_hole(name) = mount_entry(name)[0];
+
+// The diameter of the bore a mount needs besides its screw holes, 0 for none.
+function mount_bore(name) =
+  let (k = lower(name), hit = [for (e = MOUNT_BORES) if (e[0] == k) e[1]])
+  len(hit) ? hit[0] : 0;
+
+// The screw holes of a fan, a board, a motor or a screen mount by name,
+// centred on the origin, `d` across or the size the name gives. `bore =
+// true` adds the round opening of a fan or the hole for a motor's boss.
+module mount_holes(name, d, bore = false) {
+  for (p = mount_points(name)) translate(p) circle(d = is_undef(d) ? mount_hole(name) : d);
+  if (bore && mount_bore(name) > 0) circle(d = mount_bore(name));
+}

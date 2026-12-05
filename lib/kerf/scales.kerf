@@ -1,0 +1,78 @@
+// kerf/scales: tick marks and their numbers, for rulers, gauges, dials,
+// clock faces, protractors and measuring scoops. The ticks are lines, to
+// score() or engrave(); the numbers are text, which needs a font, to
+// engrave().
+// Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
+
+// Whether `x` is a whole number of `step`s
+function scale_on(x, step) = step > 0 && abs(x / step - round(x / step)) < 1e-6;
+
+// The kind of tick at `x`: 2 major, 1 half way between majors, 0 minor
+function scale_kind(x, major, minor) =
+  scale_on(x, major) ? 2 :
+  scale_on(major / minor, 2) && scale_on(x, major / 2) ? 1 : 0;
+
+// A number as a scale shows it: no trailing digits from rounding
+function scale_text(v) = str(round(v * 1000) / 1000);
+
+// Ticks along x from 0 to `length`, standing up from y = 0: one every
+// `minor` mm, a longer one half way between majors where that falls on a
+// tick, and the longest, `height` tall, every `major` mm. `hang = true`
+// hangs them down from y = 0, along a top edge.
+module ticks(length, major = 10, minor = 1, height = 8, hang = false) {
+  assert(minor > 0 && major > 0, "ticks() needs major and minor above 0");
+  n = floor(length / minor + 1e-6);
+  for (i = [0:n]) let (x = i * minor, k = scale_kind(x, major, minor))
+    line([x, 0], [x, (hang ? -1 : 1) * height * (k == 2 ? 1 : k == 1 ? 0.7 : 0.45)]);
+}
+
+// The numbers over the major ticks of ticks() with the same length,
+// major, height and hang, `gap` beyond them. Each is `start` plus the distance
+// times `scale`: by default it counts majors, so a ruler in mm reads in
+// cm. `labels` as a list gives the text of each major tick in turn.
+module tick_numbers(length, major = 10, height = 8, size = 3, scale, start = 0, gap = 1, labels, hang = false) {
+  s = is_undef(scale) ? 1 / major : scale;
+  n = floor(length / major + 1e-6);
+  for (i = [0:n])
+    if (is_undef(labels) || i < len(labels))
+      translate([i * major, hang ? -height - gap : height + gap])
+        text(is_undef(labels) ? scale_text(start + i * major * s) : str(labels[i]), size, halign = "center", valign = hang ? "top" : "bottom");
+}
+
+// The angle of tick `i` of `count` round a dial: from `from`, `sweep`
+// degrees in all (negative is clockwise). A whole circle does not repeat
+// its first tick at the end.
+function dial_angle(i, count, from = 90, sweep = -360) =
+  from + sweep * i / count;
+
+// Ticks round a dial, from radius `r` in by `height` (the major ones) to
+// the centre at the origin: `count` steps over `sweep` degrees from
+// `from`, every `major`-th tick the longest, every half of that 0.7 as
+// long where it falls on a tick, the rest 0.45. Angles count
+// anticlockwise from +x, so the default starts at the top and runs
+// clockwise as a clock does; a gauge sweeps less, as from 225 by -270.
+module dial_ticks(r, count = 60, major = 5, height = 6, from = 90, sweep = -360) {
+  assert(count >= 1, "dial_ticks() needs a count of 1 or more");
+  whole = abs(abs(sweep) - 360) < 1e-6;
+  for (i = [0:whole ? count - 1 : count]) let (
+    a = dial_angle(i, count, from, sweep),
+    k = scale_kind(i, major, 1),
+    h = height * (k == 2 ? 1 : k == 1 ? 0.7 : 0.45)
+  ) line([r * cos(a), r * sin(a)], [(r - h) * cos(a), (r - h) * sin(a)]);
+}
+
+// Numbers round a dial at radius `r`, their centres there. `labels` is a
+// list of texts, spread over the sweep (a whole circle leaves the end for
+// the first), or a number n for 1 to n round a whole circle with n at
+// `from`, as the hours of a clock. Upright, or with `upright = false`
+// turned with its top away from the centre.
+module dial_numbers(r, labels = 12, from = 90, sweep = -360, size = 4, upright = true) {
+  whole = abs(abs(sweep) - 360) < 1e-6;
+  list = is_num(labels) ? [for (k = [1:labels]) str(k)] : labels;
+  n = len(list);
+  steps = is_num(labels) ? n : whole ? n : max(1, n - 1);
+  for (i = [0:n - 1]) let (a = dial_angle(is_num(labels) ? i + 1 : i, steps, from, sweep))
+    translate([r * cos(a), r * sin(a)])
+      rotate(upright ? 0 : a - 90)
+        text(str(list[i]), size, halign = "center", valign = "center");
+}

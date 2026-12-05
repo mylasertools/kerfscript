@@ -38,6 +38,13 @@ New:
   texture.
 - `pattern(whole = true)` leaves out the copies the edge of the area
   would clip.
+- `kerf/scales`: `ticks()` and `tick_numbers()` along a line, `dial_ticks()`
+  and `dial_numbers()` round a dial, for rulers, gauges, protractors and
+  clock faces.
+- `kerf/holes`: `peg_holes()` for pegboards and shelf pins,
+  `stitch_holes()` along a path or round an outline for leather, and
+  `mount_holes(name)` for fans (40 to 140 mm), VESA mounts, NEMA 17 and 23
+  motors, Raspberry Pi and Arduino boards.
 - `voronoi(points, box)` returns the cell of each point as a polygon.
 - `kerf/layout`: `around(n, r)` sets its children round a circle, each
   facing out, with `$around` the copy's number; `around_width(n, r)` is

@@ -692,3 +692,65 @@ test('stand_slots() cuts the slots the assembly needs for stand_tabs()', () => {
     );
   }
 });
+
+// kerf/scales
+
+test('ticks are minor, half way and major, and hang down on request', () => {
+  const lines = (src) => {
+    const r = render(`use <kerf/scales>\npart("a") { rect([60, 20]); score() ${src}; }`);
+    assert.deepEqual(r.warnings, []);
+    return r.assembly.length ? r : r;
+  };
+  const r = render('use <kerf/scales>\necho([for (x = [0, 1, 5, 10, 12]) scale_kind(x, 10, 1)]);');
+  assert.deepEqual(r.echoes, ['[2, 0, 1, 2, 0]']);
+  // An odd number of minors to a major has no half way tick
+  assert.deepEqual(
+    render('use <kerf/scales>\necho([for (x = [0, 3, 6, 9]) scale_kind(x, 9, 3)]);').echoes,
+    ['[2, 0, 0, 2]'],
+  );
+  lines('ticks(50, hang = true)');
+  assert.deepEqual(
+    render('use <kerf/scales>\necho(scale_text(0.1 + 0.2), scale_text(3));').echoes,
+    ['0.3, 3'],
+  );
+});
+
+test('dial angles start at the top and run clockwise; numbers 1 to n end on top', () => {
+  const r = render(
+    'use <kerf/scales>\necho(dial_angle(0, 60), dial_angle(15, 60), dial_angle(5, 10, 225, -270));',
+  );
+  assert.deepEqual(r.echoes, ['90, 0, 90']);
+  assert.throws(
+    () => render('use <kerf/scales>\ndial_ticks(20, count = 0);'),
+    /count of 1 or more/,
+  );
+});
+
+// kerf/holes
+
+test('mount holes by name, centred, with the bore on request', () => {
+  const r = render(
+    'use <kerf/holes>\necho(mount_points("fan 120"), mount_hole("Fan 120"), mount_bore("nema 17"), mount_bore("vesa 100"), len(mount_points("arduino mega")));',
+  );
+  assert.deepEqual(r.echoes, [
+    '[[-52.5, -52.5], [-52.5, 52.5], [52.5, -52.5], [52.5, 52.5]], 4.3, 22.5, 0, 6',
+  ]);
+  // A board's holes are about its centre
+  const uno = render('use <kerf/holes>\necho(mount_points("arduino uno")[0]);').echoes[0];
+  assert.equal(uno, '[-20.32, -24.13]');
+  assert.throws(
+    () => render('use <kerf/holes>\nmount_holes("fan 99");'),
+    /no mount "fan 99"; there are fan 40/,
+  );
+});
+
+test('stitch holes divide a path evenly and go round an outline inset', () => {
+  const r = render(
+    'use <kerf/holes>\necho(len(stitch_points([[0, 0], [100, 0]], 4)), len(stitch_points([[0, 0], [10, 0], [10, 10], [0, 10]], 4, closed = true)), stitch_points([[0, 0], [100, 0]], 50, inset = 2));',
+  );
+  assert.deepEqual(r.echoes, ['26, 10, [[0, 2], [50, 2], [100, 2]]']);
+  const plate = render(
+    'use <kerf/holes>\npart("p") difference() { rect([200, 120], center = true); peg_holes(6, 4, stagger = true); }',
+  );
+  assert.deepEqual(plate.warnings, []);
+});

@@ -37,6 +37,8 @@ show each module's description when you hover over it.
 | [`kerf/shapes`](#shapes)           | Hearts, teardrops, clouds, shields, banners, tags and more     |
 | [`kerf/patterns`](#patterns)       | Openwork and textures: hexagons, circles, bricks, voronoi      |
 | [`kerf/layout`](#layout)           | Parts set out round a circle, facing out                       |
+| [`kerf/scales`](#scales)           | Ticks and numbers for rulers, dials, gauges and clock faces    |
+| [`kerf/holes`](#holes)             | Pegboard grids, stitching, and fan, board and motor mounts     |
 | [`kerf/sizes`](#sizes)             | Paper, card and photo sizes                                    |
 | [`kerf/symbols`](#symbols)         | 867 pictograms by name                                         |
 | [`kerf/geo`](#maps)                | The world's land, for maps and globes                          |
@@ -1218,6 +1220,132 @@ How wide each of `n` flat panels is for their faces `r` from the middle
 to meet edge to edge. Give it the radius of the inner faces, the outer
 radius less a thickness, and the panels touch along their inner edges
 without running into each other.
+
+## Scales
+
+`use <kerf/scales>`
+
+Tick marks and their numbers, for rulers, gauges, dials, clock faces,
+protractors and measuring scoops. The ticks are lines, to put in
+`score()` or `engrave()`; the numbers are text, which needs a font, to
+put in `engrave()`.
+
+```kerf
+use <kerf/scales>
+
+// A 15 cm ruler, the ticks hanging from its top edge
+part("ruler") {
+  rect([170, 30], r = 3);
+  translate([10, 30]) {
+    score() ticks(150, hang = true);
+    engrave() tick_numbers(150, size = 3.5, hang = true);
+  }
+}
+// A clock face
+part("clock") {
+  circle(60);
+  score() dial_ticks(56);
+  engrave() dial_numbers(44, size = 7);
+}
+```
+
+### `ticks(length, major = 10, minor = 1, height = 8, hang = false)`
+
+Ticks along x from 0 to `length`, standing up from y = 0: one every
+`minor` mm, 0.45 of `height` tall; one 0.7 as tall half way between
+majors, where that falls on a tick; and the full `height` every `major`
+mm. `hang = true` hangs them down from y = 0, along a top edge.
+
+### `tick_numbers(length, major = 10, height = 8, size = 3, scale, start = 0, gap = 1, labels, hang = false)`
+
+The numbers over the major ticks of `ticks()` with the same `length`,
+`major`, `height` and `hang`, `gap` beyond them. Each is `start` plus
+the distance times `scale`. By default it counts majors, so a ruler in
+millimetres reads in centimetres; `scale = 1` numbers each major tick in
+millimetres. `labels`, a list, gives the text of each major tick in turn.
+
+### `dial_ticks(r, count = 60, major = 5, height = 6, from = 90, sweep = -360)`
+
+Ticks round a dial centred on the origin, from radius `r` inwards:
+`count` steps over `sweep` degrees starting at `from`. Every `major`-th
+tick is `height` long, and one half way between is 0.7 as long. Angles
+count anticlockwise from +x, so the default starts at the top and runs
+clockwise, as a clock does. A gauge sweeps less: `from = 225, sweep =
+-270`. A whole circle does not repeat its first tick at the end.
+
+### `dial_numbers(r, labels = 12, from = 90, sweep = -360, size = 4, upright = true)`
+
+Numbers round a dial, centred at radius `r`. `labels` is a list of texts
+spread over the sweep, or a number n for 1 to n round a whole circle with
+n at `from`, as the hours of a clock. Upright, or with `upright = false`
+turned with the top of each away from the centre.
+
+### `dial_angle(i, count, from = 90, sweep = -360)`
+
+The angle of step `i` of `count` round a dial, as `dial_ticks()` and
+`dial_numbers()` place them, to put a mark or a hand of your own there.
+
+The library's helpers `scale_on(x, step)`, `scale_kind(x, major, minor)`
+and `scale_text(v)` say whether a distance falls on a tick, which kind of
+tick it is, and how a number is written.
+
+## Holes
+
+`use <kerf/holes>`
+
+Rows and patterns of holes, to subtract from a part: a pegboard's grid,
+stitching along an edge, and the screw holes of fans, boards, motors and
+screen mounts by name. Each is centred on the origin.
+
+```kerf
+use <kerf/holes>
+
+// A plate for a 120 mm fan
+part("fan plate") difference() {
+  rect([130, 130], center = true, r = 4);
+  mount_holes("fan 120", bore = true);
+}
+// A leather coaster stitched 4 mm in from its edge
+part("coaster") difference() {
+  circle(45);
+  stitch_holes([for (a = [0:5:355]) 45 * [cos(a), sin(a)]], closed = true, inset = 4);
+}
+```
+
+### `peg_holes(cols, rows, pitch = 25.4, d = 6, stagger = false)`
+
+A grid of `cols` by `rows` holes `d` across, `pitch` apart (a number, or
+`[across, up]`): pegboards, cribbage boards, shelf pins. `stagger = true`
+moves every other row along by half a pitch.
+
+### `stitch_holes(points, pitch = 4, d = 1.2, closed = false, inset = 0)`
+
+Holes for hand stitching leather, felt or card along the path through
+`points`, `pitch` apart or a little less, so they divide the path
+evenly from end to end. With `closed = true` they go round the outline.
+`inset` moves them to the left of the path: inside an outline drawn
+anticlockwise, as `circle()` and `rect()` are. `stitch_points()`, with
+the same arguments, gives the centres.
+
+### `mount_holes(name, d, bore = false)`
+
+The screw holes of a fan, a board, a motor or a screen mount by name,
+`d` across or the size the name gives. `bore = true` adds the round
+opening of a fan, or the hole for the boss round a motor's shaft. The
+names, as `mount_names()` lists them:
+
+| Name                                    | Holes                                                |
+| --------------------------------------- | ---------------------------------------------------- |
+| `"fan 40"` to `"fan 140"`               | 40, 50, 60, 70, 80, 92, 120 and 140 mm fans, 4 holes |
+| `"vesa 75"`, `"vesa 100"`, `"vesa 200"` | screen and monitor arm mounts, M4 (M6 for 200)       |
+| `"nema 17"`, `"nema 23"`                | stepper motors: 4 holes and the boss with `bore`     |
+| `"raspberry pi"`, `"raspberry pi zero"` | Raspberry Pi B boards and the Zero                   |
+| `"arduino uno"`, `"arduino mega"`       | the holes of the board, centred on the board         |
+
+`mount_points(name)` gives the centres, `mount_hole(name)` the screw
+hole and `mount_bore(name)` the bore, 0 for none; `mount_entry(name)`
+is the table's entry. Check a board you have against its maker's
+drawing: hole positions are those of the reference designs.
 
 ## Patterns
 
