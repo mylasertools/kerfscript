@@ -792,3 +792,24 @@ part("comb", at = [250, 0, 0]) comb(8);`);
   assert.deepEqual(render('use <kerf/holders>\necho(comb_width(8));').echoes, ['108']);
   assert.throws(() => render('use <kerf/holders>\nled_base(100, layers = 3);'), /4 layers or more/);
 });
+
+// kerf/folds
+
+test('fold lines score, perforate or engrave a channel on the back', () => {
+  const r = render(`use <kerf/folds>
+$thickness = 0.5;
+part("card", at = [0, 0, 0], fold = [[60, 0], [60, 80], 90]) { rect([120, 80]); fold_line([60, 0], [60, 80]); }
+part("ticket", at = [0, 100, 0], fold = [[40, 0], [40, 50], 45]) { rect([100, 50]); fold_line([40, 0], [40, 50], "perforate"); }
+part("board", $thickness = 3, at = [0, 200, 0], fold = [[50, 0], [50, 60], 90]) { rect([100, 60]); fold_line([50, 0], [50, 60], "relief", width = 5); }
+echo(perforation([0, 0], [10, 0], 3, 1), len(perforation([0, 0], [50, 0])), perforation([0, 0], [1.5, 0]));`);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.echoes, ['[[[1, 0], [4.5, 0]], [[5.5, 0], [9, 0]]], 12, []']);
+  assert.equal(piece(r, 'card').score.lines.length, 1);
+  // The dashes are cut: 48 mm of them inside the ticket, less the gaps
+  near(r.parts.find((p) => p.name === 'ticket').cutLength, 300 + 48 - 11, 1);
+  assert.ok(piece(r, 'board')['engrave-back'].regions.length > 0);
+  assert.throws(
+    () => render('use <kerf/folds>\nfold_line([0, 0], [1, 0], "crease");'),
+    /style must be "score", "perforate" or "relief"/,
+  );
+});

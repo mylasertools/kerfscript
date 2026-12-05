@@ -38,6 +38,7 @@ show each module's description when you hover over it.
 | [`kerf/patterns`](#patterns)       | Openwork and textures: hexagons, circles, bricks, voronoi      |
 | [`kerf/layout`](#layout)           | Parts set out round a circle, facing out                       |
 | [`kerf/scales`](#scales)           | Ticks and numbers for rulers, dials, gauges and clock faces    |
+| [`kerf/folds`](#folds)             | Scores, perforations and relief channels for folding sheet     |
 | [`kerf/holders`](#holders)         | Pen holders, combs, stepped tiers and lit bases for signs      |
 | [`kerf/holes`](#holes)             | Pegboard grids, stitching, and fan, board and motor mounts     |
 | [`kerf/sizes`](#sizes)             | Paper, card and photo sizes                                    |
@@ -1405,6 +1406,43 @@ children are the panel's drawing, `width` wide with its bottom edge on
 y = 0 from x = 0: engrave it, often on the back, to catch the light. The
 panel is its own part, `name`, on a sheet `panel` thick; the base is
 `name` floor, `name` channel and `name` slot, glued in a stack.
+
+## Folds
+
+`use <kerf/folds>`
+
+The marks that make a sheet fold along a line: a score for card, a row of
+cut dashes for thicker card and leather, and a wide channel engraved on
+the back for board, which folds round what is left. Give the part
+`fold = [a, b, angle]` as well, and the 3D view folds it along the same
+line.
+
+```kerf
+use <kerf/folds>
+
+$thickness = 0.5;
+// A greeting card, folded in half
+part("card", at = [0, 0, 0], fold = [[60, 0], [60, 80], 90]) {
+  rect([120, 80]);
+  fold_line([60, 0], [60, 80]);
+}
+```
+
+### `fold_line(a, b, style = "score", dash = 3, gap = 1, width = 3)`
+
+The marks for a fold from `a` to `b`. `style` is `"score"`, a scored line
+for card; `"perforate"`, cut dashes `dash` long and `gap` apart for thick
+card and leather; or `"relief"`, a channel `width` wide engraved on the
+back face, for board too thick to fold otherwise. Engrave the channel
+deep, and the board folds round the skin left on its front.
+
+### `perforate(a, b, dash = 3, gap = 1)`
+
+A row of cut dashes from `a` to `b`, a line that tears or folds, for
+card, cartons, tickets and leather. The dashes are `dash` long, or a
+little more so they fill the line evenly, with a gap at each end so the
+line does not cut into an edge it meets. `perforation(a, b, dash, gap)`
+gives them as `[start, end]` pairs.
 
 ## Patterns
 

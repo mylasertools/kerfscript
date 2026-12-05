@@ -45,6 +45,10 @@ New:
   `stitch_holes()` along a path or round an outline for leather, and
   `mount_holes(name)` for fans (40 to 140 mm), VESA mounts, NEMA 17 and 23
   motors, Raspberry Pi and Arduino boards.
+- `kerf/folds`: `fold_line()` scores a fold for card, perforates it for
+  thick card and leather, or engraves a relief channel on the back for
+  board; `perforate()` cuts a row of dashes. With `part(fold = ...)` on the
+  same line, the 3D view folds the part there.
 - `kerf/holders`: `holder()`, two plates and two sides for pens, brushes,
   bits or jars, with the holes you draw; `tiers()`, stepped shelves for
   spices or figures; `led_base()`, a layered base with a slot for an
