@@ -105,3 +105,33 @@ test('voronoi() cells tile the box with no corner twice, quickly for many points
   assert.equal(many.length, 3000);
   assert.ok(Math.abs(many.reduce((s, c) => s + area(c), 0) - 600000) < 1e-3);
 });
+
+test('voronoi() handles clusters, lines, circles, outliers and repeated points', () => {
+  const area = (c) =>
+    c.reduce((s, [x, y], i) => s + x * c[(i + 1) % c.length][1] - c[(i + 1) % c.length][0] * y, 0) /
+    2;
+  const sets = {
+    cluster: '[for (i = [0:999]) [50 + rands(0, 1, 1, i)[0], 50 + rands(0, 1, 1, i + 5000)[0]]]',
+    circle: '[for (i = [0:999]) [50 + 40 * cos(i * 0.36), 50 + 40 * sin(i * 0.36)]]',
+    line: '[for (i = [0:999]) [i / 10, 30]]',
+    outlier:
+      'concat([for (i = [0:998]) [rands(0, 100, 1, i)[0], rands(0, 100, 1, i + 5000)[0]]], [[1e7, 1e7]])',
+  };
+  for (const [name, pts] of Object.entries(sets)) {
+    const cells = JSON.parse(render(`echo(voronoi(${pts}, [0, 0, 100, 100]));`).echoes[0]);
+    assert.equal(cells.length, 1000, name);
+    const inside = cells.filter((c) => c.length);
+    assert.ok(Math.abs(inside.reduce((s, c) => s + area(c), 0) - 10000) < 1e-6, name);
+    // No corner within a hair of the next, as where many bisectors meet
+    for (const c of inside)
+      for (let i = 0; i < c.length; i++) {
+        const [a, b] = [c[i], c[(i + 1) % c.length]];
+        assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-9, name);
+      }
+  }
+  // A repeated point shares its twin's cell
+  const twins = JSON.parse(
+    render('echo(voronoi([[25, 50], [25, 50], [75, 50]], [0, 0, 100, 100]));').echoes[0],
+  );
+  assert.deepEqual(twins[0], twins[1]);
+});

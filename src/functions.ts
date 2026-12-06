@@ -451,15 +451,25 @@ export const FUNCTIONS: Record<string, Builtin> = {
     if (p.length > 5000) throw new Error('voronoi(): no more than 5000 points');
     c.step(p.length * 4);
     if (!p.length) return [];
-    // A grid over the points and the box, about one point to a cell
-    let [gx0, gy0, gx1, gy1] = b;
-    for (const [x, y] of p) {
-      gx0 = Math.min(gx0, x);
-      gy0 = Math.min(gy0, y);
-      gx1 = Math.max(gx1, x);
-      gy1 = Math.max(gy1, y);
-    }
-    const size = Math.max(Math.sqrt(((gx1 - gx0) * (gy1 - gy0)) / p.length), 1e-9);
+    // A grid over the points inside the box, about one point to a cell;
+    // a point outside it goes in the nearest edge cell
+    const inBox = ([x, y]: [number, number]) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+    let [gx0, gy0, gx1, gy1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const q of p)
+      if (inBox(q)) {
+        gx0 = Math.min(gx0, q[0]);
+        gy0 = Math.min(gy0, q[1]);
+        gx1 = Math.max(gx1, q[0]);
+        gy1 = Math.max(gy1, q[1]);
+      }
+    if (gx0 > gx1) [gx0, gy0, gx1, gy1] = b;
+    // Points along a line still get cells along it, no more than one each
+    const span = Math.max(gx1 - gx0, gy1 - gy0);
+    const size = Math.max(
+      Math.sqrt(((gx1 - gx0) * (gy1 - gy0)) / p.length),
+      span / p.length,
+      (b[2] - b[0] + b[3] - b[1]) * 1e-9,
+    );
     const nx = Math.max(1, Math.ceil((gx1 - gx0) / size));
     const ny = Math.max(1, Math.ceil((gy1 - gy0) / size));
     const at = (v: number, v0: number, n: number) =>
@@ -471,6 +481,24 @@ export const FUNCTIONS: Record<string, Builtin> = {
       if (list) list.push(j);
       else cells.set(k, [j]);
     });
+    // A cell's corners, less any within a hair of the one before it, as
+    // where many bisectors pass through one point
+    const hair = (b[2] - b[0] + b[3] - b[1]) * 1e-12 + 1e-9;
+    const tidy = (cell: [number, number][]) => {
+      const out: [number, number][] = [];
+      for (const q of cell) {
+        const last = out[out.length - 1];
+        if (!last || Math.abs(q[0] - last[0]) > hair || Math.abs(q[1] - last[1]) > hair)
+          out.push(q);
+      }
+      while (
+        out.length > 1 &&
+        Math.abs(out[0][0] - out[out.length - 1][0]) <= hair &&
+        Math.abs(out[0][1] - out[out.length - 1][1]) <= hair
+      )
+        out.pop();
+      return out.length < 3 ? [] : out.map(([x, y]) => [x, y]);
+    };
     return p.map(([px, py], i) => {
       let cell: [number, number][] = [
         [b[0], b[1]],
@@ -499,6 +527,16 @@ export const FUNCTIONS: Record<string, Builtin> = {
         }
         cell = next;
       };
+      // A point outside the grid is not in its cell, so the rings say
+      // nothing of how far the others are: it is cut by every one
+      if (px < gx0 || px > gx1 || py < gy0 || py > gy1) {
+        c.step(p.length);
+        for (let j = 0; j < p.length && cell.length >= 3; j++) {
+          const [ox, oy] = p[j];
+          if (j !== i && (ox - px) ** 2 + (oy - py) ** 2 > 1e-18) cut(ox, oy);
+        }
+        return tidy(cell);
+      }
       const ci = at(px, gx0, nx),
         cj = at(py, gy0, ny);
       const most = Math.max(ci, nx - 1 - ci, cj, ny - 1 - cj);
@@ -508,24 +546,33 @@ export const FUNCTIONS: Record<string, Builtin> = {
         const reach = Math.max(...cell.map(([x, y]) => (x - px) ** 2 + (y - py) ** 2));
         if (near * near > 4 * reach) break;
         let work = 0;
-        for (let di = -ring; di <= ring; di++)
-          for (let dj = -ring; dj <= ring; dj++) {
-            if (Math.max(Math.abs(di), Math.abs(dj)) !== ring) continue;
-            const ii = ci + di,
-              jj = cj + dj;
-            if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+        // The cells of the ring's edge inside the grid: its two end
+        // columns, and its top and bottom rows between them where they are
+        // in the grid
+        const edge: [number, number][] = [];
+        const j0 = Math.max(-ring, -cj),
+          j1 = Math.min(ring, ny - 1 - cj);
+        for (const di of ring ? [-ring, ring] : [0])
+          if (ci + di >= 0 && ci + di < nx) for (let dj = j0; dj <= j1; dj++) edge.push([di, dj]);
+        for (const dj of ring ? [-ring, ring] : [])
+          if (cj + dj >= 0 && cj + dj < ny)
+            for (let di = Math.max(-ring + 1, -ci); di <= Math.min(ring - 1, nx - 1 - ci); di++)
+              edge.push([di, dj]);
+        for (const [di, dj] of edge) {
+          const ii = ci + di,
+            jj = cj + dj;
+          work++;
+          for (const j of cells.get(ii * ny + jj) ?? []) {
+            const [ox, oy] = p[j];
+            if (j === i || (ox - px) ** 2 + (oy - py) ** 2 <= 1e-18) continue;
             work++;
-            for (const j of cells.get(ii * ny + jj) ?? []) {
-              const [ox, oy] = p[j];
-              if (j === i || (ox - px) ** 2 + (oy - py) ** 2 <= 1e-18) continue;
-              work += cell.length;
-              cut(ox, oy);
-              if (cell.length < 3) break;
-            }
+            cut(ox, oy);
+            if (cell.length < 3) break;
           }
+        }
         c.step(work);
       }
-      return cell.length < 3 ? [] : cell.map(([x, y]) => [x, y]);
+      return tidy(cell);
     });
   }),
   rands: def('min, max, count, seed', (a) => {

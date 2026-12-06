@@ -86,6 +86,11 @@ export function hingeCut(h: number, bridge: number, t: number): number {
   return one >= 2 * bridge ? one : Math.max(bridge * 2, two);
 }
 
+// How many waves a "wave" hinge's line makes over one cut and bridge
+export function hingeWaves(spacing: number, bridge: number, cut: number): number {
+  return Math.max(1, Math.round((cut + bridge) / (8 * spacing)));
+}
+
 // The cuts of a living hinge over [w, h], bending about a line along y.
 // Lines of cuts run along y, each cut `cut` long with `bridge` uncut
 // between them, every other line half a step along so the bridges of one
@@ -96,11 +101,6 @@ export function hingeCut(h: number, bridge: number, t: number): number {
 // "straight" cuts lines; "wave" and "chevron" bend every line the same way,
 // so the strips keep their width; "lattice" opens each cut into a diamond
 // and "loop" into two rounded loops that meet in its middle.
-// How many waves a "wave" hinge's line makes over one cut and bridge
-export function hingeWaves(spacing: number, bridge: number, cut: number): number {
-  return Math.max(1, Math.round((cut + bridge) / (8 * spacing)));
-}
-
 export function livingHinge(
   w: number,
   h: number,
