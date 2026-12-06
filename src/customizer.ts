@@ -175,9 +175,11 @@ export function parameters(source: string): { parameters: Parameter[] } {
       ) {
         p.options = splitOutsideQuotes(body, ',').map((raw) => {
           // value:label, either in quotes when it holds a comma or a colon
-          const [val, label] = splitOutsideQuotes(raw, ':', 2).map((x) =>
-            x.trim().replace(/^"|"$/g, ''),
-          );
+          // Quotes come off only in a pair: 12" keeps its inch mark
+          const [val, label] = splitOutsideQuotes(raw, ':', 2).map((x) => {
+            const t = x.trim();
+            return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t;
+          });
           const num = parseNumber(val);
           const value = p.type === 'number' && num !== undefined ? num : val;
           return { name: label ?? val, value };

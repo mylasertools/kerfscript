@@ -107,7 +107,7 @@ Fixes:
   longer stops the SVG export with "Maximum call stack size exceeded".
 - A menu label with a colon in it, as `[6:1:6 dolls, 12:1:12]`, keeps all
   of it; it was cut at the second colon. An inch mark in a label, as
-  `35 mm (1 3/8")`, stays part of it.
+  `35 mm (1 3/8")` or `12"`, stays part of it.
 - Two paint layers that overlap on a part's face no longer show as a
   dark, flickering patch in 3D views and the print layout: the layer the
   part uses later covers the earlier one, as paint would.

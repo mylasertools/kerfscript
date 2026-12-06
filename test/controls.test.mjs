@@ -180,6 +180,11 @@ test('an inch mark in a menu label stays part of it', async () => {
     p[1].options.map((o) => o.name),
     ['12" wide', '6" wide'],
   );
+  // A label that ends in an inch mark keeps it
+  assert.deepEqual(
+    parameters('w = 12; // [12:12", 6:6"]').parameters[0].options.map((o) => o.name),
+    ['12"', '6"'],
+  );
 });
 
 test('a menu label in quotes keeps its commas and colons', async () => {
