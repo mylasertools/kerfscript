@@ -530,11 +530,16 @@ export const FUNCTIONS: Record<string, Builtin> = {
       // A point outside the grid is not in its cell, so the rings say
       // nothing of how far the others are: it is cut by every one
       if (px < gx0 || px > gx1 || py < gy0 || py > gy1) {
-        c.step(p.length);
+        // Charged for the cuts made: its cell is often gone after a few
+        let made = 0;
         for (let j = 0; j < p.length && cell.length >= 3; j++) {
           const [ox, oy] = p[j];
-          if (j !== i && (ox - px) ** 2 + (oy - py) ** 2 > 1e-18) cut(ox, oy);
+          if (j !== i && (ox - px) ** 2 + (oy - py) ** 2 > 1e-18) {
+            cut(ox, oy);
+            made++;
+          }
         }
+        c.step(made + 1);
         return tidy(cell);
       }
       const ci = at(px, gx0, nx),

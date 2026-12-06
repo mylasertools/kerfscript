@@ -167,6 +167,21 @@ part("post", at = [0, depth, 0]) rect([8, 8]);`;
   assert.notEqual(page('$front = "+x";'), page('$front = "-x";'));
 });
 
+test('an inch mark in a menu label stays part of it', async () => {
+  const { parameters } = await import('../dist/index.js');
+  const { parameters: p } = parameters(
+    'insert = 37; // [28:28 mm, 35:35 mm (1 3/8"), 37:37 mm (1 7/16"), 55:55 mm (2 1/8")]\nw = 12; // [12:12" wide, 6:6" wide]',
+  );
+  assert.deepEqual(
+    p[0].options.map((o) => o.name),
+    ['28 mm', '35 mm (1 3/8")', '37 mm (1 7/16")', '55 mm (2 1/8")'],
+  );
+  assert.deepEqual(
+    p[1].options.map((o) => o.name),
+    ['12" wide', '6" wide'],
+  );
+});
+
 test('a menu label in quotes keeps its commas and colons', async () => {
   const { parameters } = await import('../dist/index.js');
   const { parameters: p } = parameters(

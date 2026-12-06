@@ -135,3 +135,10 @@ test('voronoi() handles clusters, lines, circles, outliers and repeated points',
   );
   assert.deepEqual(twins[0], twins[1]);
 });
+
+test('voronoi() with most points padded out past the box stays under the step limit', () => {
+  const r = render(
+    'v = voronoi([for (i = [0:4999]) [-100 + 300 * rands(0, 1, 1, i)[0], -100 + 300 * rands(0, 1, 1, i + 9000)[0]]], [0, 0, 100, 100]); echo(len(v));',
+  );
+  assert.deepEqual(r.echoes, ['5000']);
+});

@@ -54,14 +54,29 @@ function literal(e: Expr): { ok: boolean; value?: Value } {
 }
 
 // `text` cut at each `sep` that is not inside double quotes, into no more
-// than `most` pieces: "a:\"Red, cream and blue\", b:Green" at "," is two
+// than `most` pieces: "a:\"Red, cream and blue\", b:Green" at "," is two.
+// A quote opens a label only where the label starts (after a comma or a
+// colon) and closes only where it ends, so an inch mark, as 35 mm
+// (1 3/8"), stays part of its label
 function splitOutsideQuotes(text: string, sep: string, most = Infinity): string[] {
   const out: string[] = [];
   let quoted = false;
   let from = 0;
+  const before = (i: number) => {
+    let k = i - 1;
+    while (k >= 0 && /\s/.test(text[k])) k--;
+    return k < 0 ? '' : text[k];
+  };
+  const after = (i: number) => {
+    let k = i + 1;
+    while (k < text.length && /\s/.test(text[k])) k++;
+    return k >= text.length ? '' : text[k];
+  };
   for (let i = 0; i < text.length; i++) {
-    if (text[i] === '"') quoted = !quoted;
-    else if (text[i] === sep && !quoted && out.length < most - 1) {
+    if (text[i] === '"') {
+      if (!quoted) quoted = ['', ',', ':'].includes(before(i));
+      else if (['', ',', ':'].includes(after(i))) quoted = false;
+    } else if (text[i] === sep && !quoted && out.length < most - 1) {
       out.push(text.slice(from, i));
       from = i + 1;
     }
