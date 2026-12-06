@@ -63,8 +63,8 @@ part("figure") figure(figure, 80);
 ```
 
 `/* [Size] */` starts a group named Size. `/* [Hidden] */` hides the
-settings that follow it, until another group begins. `$print` and `$view`
-are never settings, wherever they are.
+settings that follow it, until another group begins. `$print`, `$view`
+and `$front` are never settings, wherever they are.
 
 A `//` comment immediately above a variable supplies its caption. Keep the
 file's introductory comment separate with a blank line so it does not

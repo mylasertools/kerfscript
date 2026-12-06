@@ -156,6 +156,11 @@ The playground's 3MF and STL buttons download the print layout. In the
 of objects and the ones that need supports, so you can see what prints as
 one piece before you download.
 
+The 3D view and the assembly instructions look at the model from `-y`.
+A model whose front faces another way, as wall art or a shelf whose
+open side is at `+y`, says so with `$front = "+y"` (or `"-x"`, `"+x"`)
+at the top level of the program.
+
 Each layer takes its colour from its material: a colour in the name
 (`material = "green"`, `"#cc3333 card"`) or a wood or sheet it names.
 

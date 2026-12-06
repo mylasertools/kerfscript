@@ -148,8 +148,12 @@ part("mushroom", paint = "cream") {
 ```
 
 Paint is clipped to the part, and a paint layer with `side = "back"`
-paints the face underneath. `part(paint = colour)` paints the whole part;
-see [Parts and sheets](parts-and-sheets.md).
+paints the face underneath. `side = "both"` paints its area on both
+faces, for a flag or a hanging sign seen from either side. Where two
+paint layers overlap on a face, the one the part uses later covers the
+other, as paint would. `$paint = false` leaves the whole design
+unpainted, so one setting switches the finish. `part(paint = colour)`
+paints the whole part; see [Parts and sheets](parts-and-sheets.md).
 
 ## Printing on parts
 

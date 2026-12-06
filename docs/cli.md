@@ -126,6 +126,7 @@ installed libraries by themselves.
 | `-o out.glb`           | The model in 3D: `.glb` to view, `.3mf` to print in colour, `.stl`; see [3D files](3d-files.md) |
 | `--flat`               | With a 3D file: the parts side by side, front face up                                           |
 | `--print`              | With a 3D file: to print, each part and what is glued on it one object; marks 0.6 mm high       |
+| `--whole`              | With `--print`: keep every object whole, with supports, rather than share it out                |
 | `--mark-height <mm>`   | With a 3D file: how far engraving and scoring stand off the face (0.1)                          |
 | `--call 'm(1, 2)'`     | Run one call of the file's modules instead of its program; `-D` sets variables first            |
 | `--params-list file`   | With `check`: try each set of settings in a JSON list of objects                                |
