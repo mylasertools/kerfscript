@@ -440,6 +440,146 @@ export const FUNCTIONS: Record<string, Builtin> = {
       }
     return rows[rows.length - 1][1];
   }),
+  // The Voronoi cell of each point: the box cut down by the line half way
+  // to every other point, the points found ring by ring of a grid out from
+  // it, stopping once no farther point can reach the cell
+  voronoi: def('points, box', (a, c) => {
+    const p = pts(a[0], 'voronoi', c);
+    const b = list(a[1], 'voronoi', c).map((v) => num(v, 'voronoi'));
+    if (b.length !== 4 || !(b[2] > b[0] && b[3] > b[1]))
+      throw new Error('voronoi(): box must be [x0, y0, x1, y1]');
+    if (p.length > 5000) throw new Error('voronoi(): no more than 5000 points');
+    c.step(p.length * 4);
+    if (!p.length) return [];
+    // A grid over the points inside the box, about one point to a cell;
+    // a point outside it goes in the nearest edge cell
+    const inBox = ([x, y]: [number, number]) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+    let [gx0, gy0, gx1, gy1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const q of p)
+      if (inBox(q)) {
+        gx0 = Math.min(gx0, q[0]);
+        gy0 = Math.min(gy0, q[1]);
+        gx1 = Math.max(gx1, q[0]);
+        gy1 = Math.max(gy1, q[1]);
+      }
+    if (gx0 > gx1) [gx0, gy0, gx1, gy1] = b;
+    // Points along a line still get cells along it, no more than one each
+    const span = Math.max(gx1 - gx0, gy1 - gy0);
+    const size = Math.max(
+      Math.sqrt(((gx1 - gx0) * (gy1 - gy0)) / p.length),
+      span / p.length,
+      (b[2] - b[0] + b[3] - b[1]) * 1e-9,
+    );
+    const nx = Math.max(1, Math.ceil((gx1 - gx0) / size));
+    const ny = Math.max(1, Math.ceil((gy1 - gy0) / size));
+    const at = (v: number, v0: number, n: number) =>
+      Math.min(n - 1, Math.max(0, Math.floor((v - v0) / size)));
+    const cells = new Map<number, number[]>();
+    p.forEach(([x, y], j) => {
+      const k = at(x, gx0, nx) * ny + at(y, gy0, ny);
+      const list = cells.get(k);
+      if (list) list.push(j);
+      else cells.set(k, [j]);
+    });
+    // A cell's corners, less any within a hair of the one before it, as
+    // where many bisectors pass through one point
+    const hair = (b[2] - b[0] + b[3] - b[1]) * 1e-12 + 1e-9;
+    const tidy = (cell: [number, number][]) => {
+      const out: [number, number][] = [];
+      for (const q of cell) {
+        const last = out[out.length - 1];
+        if (!last || Math.abs(q[0] - last[0]) > hair || Math.abs(q[1] - last[1]) > hair)
+          out.push(q);
+      }
+      while (
+        out.length > 1 &&
+        Math.abs(out[0][0] - out[out.length - 1][0]) <= hair &&
+        Math.abs(out[0][1] - out[out.length - 1][1]) <= hair
+      )
+        out.pop();
+      return out.length < 3 ? [] : out.map(([x, y]) => [x, y]);
+    };
+    return p.map(([px, py], i) => {
+      let cell: [number, number][] = [
+        [b[0], b[1]],
+        [b[2], b[1]],
+        [b[2], b[3]],
+        [b[0], b[3]],
+      ];
+      // Keeps the side of the line half way to (ox, oy) nearer p
+      const cut = (ox: number, oy: number) => {
+        const nx = ox - px,
+          ny = oy - py,
+          k = (nx * (ox + px) + ny * (oy + py)) / 2;
+        const side = ([x, y]: [number, number]) => nx * x + ny * y - k;
+        const next: [number, number][] = [];
+        for (let q = 0; q < cell.length; q++) {
+          const u = cell[q],
+            v = cell[(q + 1) % cell.length];
+          const su = side(u),
+            sv = side(v);
+          if (su <= 0) next.push(u);
+          // Only a true crossing: a corner on the line is kept once, above
+          if ((su < 0 && sv > 0) || (su > 0 && sv < 0)) {
+            const f = su / (su - sv);
+            next.push([u[0] + f * (v[0] - u[0]), u[1] + f * (v[1] - u[1])]);
+          }
+        }
+        cell = next;
+      };
+      // A point outside the grid is not in its cell, so the rings say
+      // nothing of how far the others are: it is cut by every one
+      if (px < gx0 || px > gx1 || py < gy0 || py > gy1) {
+        // Charged for the cuts made: its cell is often gone after a few
+        let made = 0;
+        for (let j = 0; j < p.length && cell.length >= 3; j++) {
+          const [ox, oy] = p[j];
+          if (j !== i && (ox - px) ** 2 + (oy - py) ** 2 > 1e-18) {
+            cut(ox, oy);
+            made++;
+          }
+        }
+        c.step(made + 1);
+        return tidy(cell);
+      }
+      const ci = at(px, gx0, nx),
+        cj = at(py, gy0, ny);
+      const most = Math.max(ci, nx - 1 - ci, cj, ny - 1 - cj);
+      for (let ring = 0; ring <= most && cell.length >= 3; ring++) {
+        // Every point in this ring and beyond is at least this far from p
+        const near = Math.max(0, ring - 1) * size;
+        const reach = Math.max(...cell.map(([x, y]) => (x - px) ** 2 + (y - py) ** 2));
+        if (near * near > 4 * reach) break;
+        let work = 0;
+        // The cells of the ring's edge inside the grid: its two end
+        // columns, and its top and bottom rows between them where they are
+        // in the grid
+        const edge: [number, number][] = [];
+        const j0 = Math.max(-ring, -cj),
+          j1 = Math.min(ring, ny - 1 - cj);
+        for (const di of ring ? [-ring, ring] : [0])
+          if (ci + di >= 0 && ci + di < nx) for (let dj = j0; dj <= j1; dj++) edge.push([di, dj]);
+        for (const dj of ring ? [-ring, ring] : [])
+          if (cj + dj >= 0 && cj + dj < ny)
+            for (let di = Math.max(-ring + 1, -ci); di <= Math.min(ring - 1, nx - 1 - ci); di++)
+              edge.push([di, dj]);
+        for (const [di, dj] of edge) {
+          const ii = ci + di,
+            jj = cj + dj;
+          work++;
+          for (const j of cells.get(ii * ny + jj) ?? []) {
+            const [ox, oy] = p[j];
+            if (j === i || (ox - px) ** 2 + (oy - py) ** 2 <= 1e-18) continue;
+            work++;
+            cut(ox, oy);
+            if (cell.length < 3) break;
+          }
+        }
+        c.step(work);
+      }
+      return tidy(cell);
+    });
+  }),
   rands: def('min, max, count, seed', (a) => {
     const lo = num(a[0], 'rands'),
       hi = num(a[1], 'rands'),

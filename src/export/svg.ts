@@ -104,10 +104,12 @@ export function toSvg(items: Placed[], width: number, height: number, layers: La
         : `fill="none" stroke="${def.color}" stroke-width="0.1"${def.mode === 'guide' ? ' stroke-dasharray="1 1"' : ''}`;
     out.push(
       `<g id="${esc(def.name)}" inkscape:groupmode="layer" inkscape:label="${esc(def.name)}" data-mode="${def.mode}" ${paint}>`,
-      ...inner,
-      ...outer,
-      '</g>',
     );
+    // One at a time: a layer of very many paths is more arguments than a
+    // call can take
+    for (const p of inner) out.push(p);
+    for (const p of outer) out.push(p);
+    out.push('</g>');
   }
   out.push('</svg>', '');
   return out.join('\n');

@@ -1,5 +1,166 @@
 # Changelog
 
+## 0.14.0 (2026-12-05)
+
+New:
+
+- `box()` from `kerf/box` makes more kinds of box. `bottom = "inset"`
+  sets the bottom `raise` up inside the walls, with tabs through slots in
+  all four, and `skirt = "feet"` arches the walls under it so the box
+  stands on its corners. `lid` takes the name of a lid that comes off:
+  `"lift"` (a flat lid with an insert glued under it), `"slide"` (out to
+  the front between rails glued inside the sides), `"pivot"` (turning on
+  two ears in round holes in the sides) and `"telescope"` (a second,
+  shallow box over the first, `lid_height` deep). Each opens in a 3D
+  view. `handles = true` cuts a hand slot in both sides. `size` stays the
+  outside of the whole box, lid included.
+- `handle_slot(size)` and `finger_pull(d)` in `kerf/box`: the hand slot
+  of a crate end and the finger notch of a lid or a drawer front, to
+  subtract from parts of your own.
+- Living hinge patterns: `living_hinge(pattern = ...)` cuts `"wave"`,
+  `"chevron"`, `"lattice"` (each cut opened into a diamond) and `"loop"`
+  (each cut opened into two rounded loops) as well as `"straight"`.
+  `flex_rect()`, `flex_box()`, `flex_strip()` and `wall()` pass `pattern`
+  on.
+- `min_bend_radius(height, spacing, bridge, cut, pattern, strain, give)`
+  in `kerf/hinge` estimates the tightest inside radius a hinge bends
+  round, from how far its strips can twist before they shear or press on
+  each other. `flex_box()` and `flex_strip()` warn about a bend tighter
+  than that, and `hinge_check()` does the same for a hinge of your own.
+- `hinge_gauge()` in `kerf/calibration`: a strip of hinges at several
+  spacings, labelled, to bend by hand before you cut the real part.
+- `kerf/patterns`: `pattern_fill(pattern, cell, web, border)` cuts a
+  pattern of openings out of any area, for lantern sides, screens,
+  trivets and grilles: `"hex"`, `"circles"`, `"squares"`, `"diamonds"`,
+  `"brick"`, `"slots"` and a seeded `"voronoi"`. It keeps a solid border,
+  round the area's own holes too, and cuts only whole openings.
+  `pattern_cells()` gives the openings alone, to score or engrave as a
+  texture.
+- `pattern(whole = true)` leaves out the copies the edge of the area
+  would clip.
+- `kerf/scales`: `ticks()` and `tick_numbers()` along a line, `dial_ticks()`
+  and `dial_numbers()` round a dial, for rulers, gauges, protractors and
+  clock faces.
+- `kerf/holes`: `peg_holes()` for pegboards and shelf pins,
+  `stitch_holes()` along a path or round an outline for leather, and
+  `mount_holes(name)` for fans (40 to 140 mm), VESA mounts, NEMA 17 and 23
+  motors, Raspberry Pi and Arduino boards.
+- `kerf/folds`: `fold_line()` scores a fold for card, perforates it for
+  thick card and leather, or engraves a relief channel on the back for
+  board; `perforate()` cuts a row of dashes. With `part(fold = ...)` on the
+  same line, the 3D view folds the part there.
+- `kerf/stairs`: `stairs(steps, rise, run, width)`, a flight of treads
+  between two stringers whose steps always match the rise and run.
+- `kerf/holders`: `holder()`, two plates and two sides for pens, brushes,
+  bits or jars, with the holes you draw; `tiers()`, stepped shelves for
+  spices or figures; `led_base()`, a layered base with a slot for an
+  edge-lit panel over a channel for an LED strip; and `comb()`, a board of
+  open slots for cables, earrings or records.
+- `voronoi(points, box)` returns the cell of each point as a polygon.
+- `kerf/layout`: `around(n, r)` sets its children round a circle, each
+  facing out, with `$around` the copy's number; `around_width(n, r)` is
+  how wide flat panels are to meet edge to edge.
+- Corner relief: `part(relief = 0.3)` cuts a round relief in every inside
+  corner of a part, the corners of its slots and finger joints included,
+  so square tabs seat and acrylic does not crack from a sharp corner.
+  `$relief` sets it for every part, and `corner_relief(r)` does it to any shape.
+  Corners that turn by 75 degrees or more get one: square corners, not
+  those of a hexagon.
+- `warn(...)` adds a warning of your own to the ones the renderer gives,
+  so a library can say that a size is unwise without stopping.
+- A placed part that touches nothing warns: no other part, no hardware
+  and not the ground the model stands on. A gap of up to the part's own
+  thickness counts as touching. `part(loose = true)` is for a part meant
+  to lie loose, or held by hardware that is not drawn.
+- `$paint = false` leaves a design unpainted: `paint =` on parts and
+  paint layers draw nothing, so one setting switches the finish.
+- `part(print_whole = true)` keeps the print object the part is in whole,
+  with supports, where the print layout would share it out. On the
+  command line, `--whole` with `--print` does so for every object.
+- `$front = "+y"` (or `"-x"`, `"+x"`) at the top level says which side
+  of the model is its front, for wall art and anything facing away from
+  `-y`: the 3D view and the assembly instructions look at it from there.
+  `render()` gives it as `front`.
+- `layer(name, side = "both")` paints a paint layer's area on both faces
+  of a part, for a flag or a hanging sign seen from either side.
+- A menu label can be in quotes, to hold a comma or a colon:
+  `// [a:"Red, cream and blue", b:Green]`.
+
+Changes:
+
+- `living_hinge()` with no `cut` given cuts one cut to a line, not two,
+  where two would leave the strips between bridges shorter than a
+  thickness and a half: in 3 mm sheet, a hinge less than 33 mm tall. Such
+  a hinge had strips too short to twist and cracked at tight bends. Give
+  `cut` to keep the cuts a design had.
+- A module or function you define yourself wins over a library's of the
+  same name wherever your `use` line is. Before, the library's replaced
+  yours without a word when `use` came after your definition.
+- The `box.kerf` example has settings for the lid, the bottom, feet and
+  handles.
+
+Fixes:
+
+- `halved_pair()` given only its profile, with no art, no longer warns
+  that it uses `children(1)` but was given one child.
+- A layer with very many cuts, as a living hinge with a tiny spacing, no
+  longer stops the SVG export with "Maximum call stack size exceeded".
+- A menu label with a colon in it, as `[6:1:6 dolls, 12:1:12]`, keeps all
+  of it; it was cut at the second colon. An inch mark in a label, as
+  `35 mm (1 3/8")` or `12"`, stays part of it.
+- Two paint layers that overlap on a part's face no longer show as a
+  dark, flickering patch in 3D views and the print layout: the layer the
+  part uses later covers the earlier one, as paint would.
+
+## 0.13.3 (2026-12-04)
+
+Fixes:
+
+- In the print layout a part whose tabs pass through a part printed
+  bent stays with it. The bottom of `flex_box()` printed apart from the
+  strip bent round it since 0.13.2, and could not be put into the strip,
+  which prints as a closed loop: the two are one object again, and it is
+  listed as hanging over air inside the strip, as before 0.13.2.
+
+## 0.13.2 (2026-12-03)
+
+New:
+
+- `$view = "assembled"` or `$view = "apart"` at the top level of a
+  program says how a flat picture of the design shows it: put together,
+  as a layered ornament looks best, or as its parts laid apart, as a box
+  does. `render()` gives it as `view`; without it the field is not
+  there and the viewer chooses. Like `$print` it is never a setting.
+  The files to cut and the 3D files are the same either way.
+
+Changes:
+
+- In the print layout (`--print`, `layout: "print"`) an object of several
+  parts that would need supports whichever way it lies, a print group or
+  a part with what is glued on it, prints as a few objects that do not.
+  A cabinet closed by its front used to be one object with a panel over
+  air: now its carcass and shelves are one object, lying on the back,
+  and the front another. The object is laid the way that keeps the most
+  of it whole, the parts that hang over air then are taken off with what
+  they hold, and those print together where they touch. The objects are
+  named after the group and their biggest part, as "cabinet - Back". An
+  object with less than 100 mm² over air, as the lintel of a small
+  window, stays whole, and so does every object that already printed
+  without supports and parts with `print = "each"`. `meshBodies()` and
+  `toModel()` take `split`: `false` keeps every object whole, a number
+  sets how much may hang over air, in mm².
+- In the print layout an object no longer stands off the bed on its
+  engraving. A mark on a face turned down and nearer the bed than the
+  mark is high, as under a panel a hundredth of a millimetre above the
+  lowest edge, used to be made under the bed, which lifted the whole
+  object by the mark's height (0.6 mm with `--print`) and left all of it
+  over air. Such marks are left out, as marks on the bed face are.
+- In the print layout a part that bends on a living hinge, in a print
+  group, is tried standing on its edge too, where it used to be tried
+  only on the faces of the group's parts.
+- The print layout finds how an object lies faster, most of all for
+  models with much engraving, and `overhangs()` is faster.
+
 ## 0.13.1 (2026-12-02)
 
 Changes:

@@ -383,3 +383,196 @@ test('an outline with a spike out and back renders', () => {
   const r = render(`engrave() polygon(${JSON.stringify(spike)});`);
   assert.ok(r.paths.find((p) => p.name === 'engrave'));
 });
+
+test('living_hinge() cuts every pattern inside its area and leaves the sheet in one piece', () => {
+  for (const pattern of ['straight', 'wave', 'chevron', 'lattice', 'loop']) {
+    const r = render(
+      `$thickness = 3; rect([80, 60]); translate([20, 0]) living_hinge([40, 60], pattern = "${pattern}");`,
+      { layout: 'none', gap: 0 },
+    );
+    const cut = layer(r, 'cut');
+    assert.ok(cut.lines.length > 8, pattern);
+    for (const l of cut.lines)
+      for (const [x, y] of l)
+        assert.ok(x >= 20 && x <= 60 && y >= -1e-6 && y <= 60 + 1e-6, pattern);
+    assert.equal(r.parts[0].pieces, 1, pattern);
+    assert.deepEqual(r.warnings, [], pattern);
+  }
+  assert.throws(
+    () => render('living_hinge([40, 60], pattern = "zigzag");'),
+    /pattern must be one of/,
+  );
+});
+
+test('a short living hinge has one cut to a line, so its strips are long enough to twist', () => {
+  const lengths = (h) => {
+    const r = render(`$thickness = 3; rect([40, ${h}]); living_hinge([40, ${h}]);`, {
+      layout: 'none',
+      gap: 0,
+    });
+    return layer(r, 'cut').lines.map((l) => Math.abs(l[1][1] - l[0][1]));
+  };
+  // 60 mm tall: two cuts of 25.5 to a line that keeps a bridge at each edge
+  assert.ok(lengths(60).some((c) => Math.abs(c - 25.5) < 1e-6));
+  // 24 mm tall: two would be 7.5 long and leave 2.25 mm to twist; one is 18
+  assert.ok(lengths(24).some((c) => Math.abs(c - 18) < 1e-6));
+  assert.ok(!lengths(24).some((c) => Math.abs(c - 7.5) < 1e-6));
+});
+
+test('min_bend_radius() grows with spacing and thickness, and a tight flex_box() warns', () => {
+  const r = render(`use <kerf/hinge>
+$thickness = 3;
+echo(min_bend_radius(60), min_bend_radius(60, spacing = 3), min_bend_radius(20), min_bend_radius(60, pattern = "loop"));
+$thickness = 6;
+echo(min_bend_radius(60));`);
+  const [a, wide, short, loop] = r.echoes[0].split(', ').map(Number);
+  assert.ok(a > 4 && a < 8, `3 mm sheet at the default spacing: ${a}`);
+  assert.ok(wide > 2 * a && short > a && loop > a);
+  assert.ok(Number(r.echoes[1]) > 2 * a);
+  const box = (radius) =>
+    render(`use <kerf/hinge>\n$thickness = 3;\nflex_box([120, 80, 50], r = ${radius});`).warnings;
+  assert.deepEqual(box(15), []);
+  assert.match(box(8)[0], /flex_box\(\): a "straight" hinge 47 mm tall .* may crack/);
+});
+
+test('warn() adds a warning with its line, once however often it runs', () => {
+  const r = render('for (i = [0:2]) warn("too thin", t = 1);\nrect(10);');
+  assert.deepEqual(r.warnings, ['too thin, t = 1 (line 1)']);
+});
+
+test('kerf/box makes every lid and bottom in one piece each, and its lids open without hitting the box', () => {
+  const kinds = {
+    'lid = false': 5,
+    'lid = "none"': 5,
+    'lid = true': 6,
+    'lid = "lift"': 7,
+    'lid = "slide"': 10,
+    'lid = "pivot"': 6,
+    'lid = "telescope"': 10,
+    'bottom = "inset"': 5,
+    'bottom = "inset", skirt = "feet", raise = RAISE, handles = true': 5,
+    'lid = "slide", bottom = "inset", handles = [50, 16]': 10,
+    'lid = "pivot", bottom = "inset", skirt = "feet", raise = RAISE': 6,
+  };
+  for (const t of [3, 6])
+    for (const [args, count] of Object.entries(kinds)) {
+      const r = render(
+        `use <kerf/box>\n$thickness = ${t}; box([160, 110, 80], ${args.replace('RAISE', t + 5)});`,
+      );
+      const what = `${t} mm, ${args}`;
+      assert.deepEqual(r.warnings, [], what);
+      assert.equal(
+        r.parts.reduce((n, p) => n + p.qty, 0),
+        count,
+        what,
+      );
+      assert.ok(
+        r.parts.every((p) => p.pieces === 1),
+        what,
+      );
+    }
+});
+
+test('kerf/box keeps its outside size whatever the lid, and refuses what cannot be built', () => {
+  for (const lid of ['"lift"', '"slide"', '"pivot"', '"telescope"', 'true']) {
+    const r = render(`use <kerf/box>\n$thickness = 3; box([120, 80, 60], lid = ${lid});`);
+    let lo = [Infinity, Infinity, Infinity];
+    let hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of r.assembly) {
+      const m = p.matrix;
+      for (const poly of p.outline)
+        for (const [x, y] of poly)
+          for (const z of [0, p.thickness]) {
+            const q = [0, 1, 2].map(
+              (i) => m[4 * i] * x + m[4 * i + 1] * y + m[4 * i + 2] * z + m[4 * i + 3],
+            );
+            lo = lo.map((v, i) => Math.min(v, q[i]));
+            hi = hi.map((v, i) => Math.max(v, q[i]));
+          }
+    }
+    assert.deepEqual(
+      hi.map((v, i) => Math.round((v - lo[i]) * 100) / 100),
+      [120, 80, 60],
+      lid,
+    );
+  }
+  assert.throws(() => render('use <kerf/box>\nbox([120, 80, 60], lid = "flip");'), /lid must be/);
+  assert.throws(
+    () => render('use <kerf/box>\nbox([120, 80, 60], skirt = "feet");'),
+    /needs bottom = "inset"/,
+  );
+});
+
+test('relief rounds out inside corners, slots included, and leaves curves alone', () => {
+  const ring = (src) => {
+    const r = render(src);
+    assert.deepEqual(r.warnings, []);
+    return r;
+  };
+  const area = (src) => Number(render(`measure() { ${src} echo($area); }`).echoes[0]);
+  // A notch: its two inside corners lose a little material each, its
+  // outside corners none
+  const notch = 'difference() { square([40, 30]); translate([10, 20]) square([20, 10]); }';
+  const plain = area(notch);
+  const relieved = area(`corner_relief(0.5) ${notch}`);
+  assert.ok(plain - relieved > 2 * 0.4 && plain - relieved < 2 * Math.PI * 0.25 + 0.2);
+  // A slot: four corners
+  const slot = 'difference() { square([40, 30]); translate([10, 10]) square([20, 5]); }';
+  const lost = area(slot) - area(`corner_relief(0.5) ${slot}`);
+  assert.ok(lost > 4 * 0.4 && lost < 4 * Math.PI * 0.25 + 0.4);
+  // A plain square and a circle have no inside corners
+  assert.equal(area('corner_relief(0.5) square(20)'), area('square(20)'));
+  assert.equal(area('corner_relief(0.5) circle(10)'), area('circle(10)'));
+  // On a part, the slots cut for other parts get them too, and $relief
+  // sets it for every part
+  const slotted = (pre, opt) =>
+    ring(`$thickness = 3;${pre}
+part("plate", at = [0, 0, 0], slots = ["rail"]${opt}) rect([60, 40]);
+part("rail", at = [10, 20, -5], rotate = [90, 0, 0]) rect([40, 15]);`).sheets[0].svg;
+  const corners = (svg) => (svg.match(/[ML]/g) ?? []).length;
+  const bare = corners(slotted('', ''));
+  assert.ok(corners(slotted('', ', relief = 0.4')) >= bare + 4 * 15);
+  assert.equal(corners(slotted('\n$relief = 0.4;', '')), corners(slotted('', ', relief = 0.4')));
+  assert.equal(corners(slotted('\n$relief = 0.4;', ', relief = 0')), bare);
+  assert.throws(
+    () => render('part("a") corner_relief(0) square(5);'),
+    /relief\(\) needs r above 0/,
+  );
+});
+
+test('corner relief takes square corners at any turn, not a hexagon, and angles past 90', () => {
+  const corners = (src) => (render(src).sheets[0].svg.match(/[ML]/g) ?? []).length;
+  const hole = (fn, turn, opt = ', relief = 0.5') =>
+    corners(
+      `part("a"${opt}) difference() { square(40, center = true); rotate(${turn}) circle(10, $fn = ${fn}); }`,
+    );
+  for (const turn of [0, 17, 30, 45]) {
+    assert.equal(hole(6, turn), hole(6, turn, ''), `hexagon at ${turn}`);
+    assert.ok(hole(4, turn) >= hole(4, turn, '') + 4 * 15, `square at ${turn}`);
+  }
+  // A twelve-sided hole turns 30 degrees at each corner
+  const twelve = (angle) =>
+    corners(
+      `part("a") corner_relief(0.5, angle = ${angle}) difference() { square(40, center = true); circle(10, $fn = 12); }`,
+    );
+  const none = corners(
+    'part("a") difference() { square(40, center = true); circle(10, $fn = 12); }',
+  );
+  assert.ok(twelve(30) > none);
+  for (const angle of [80, 120, 150, 170]) assert.equal(twelve(angle), none, `angle ${angle}`);
+});
+
+test('a wave hinge pays for its points, and warn() in a loop stays quick', () => {
+  assert.throws(
+    () =>
+      render(
+        'part("a") { square(1000); living_hinge([1000, 1000], spacing = 0.2, pattern = "wave"); }',
+      ),
+    /more than 2000000 points/,
+  );
+  const started = Date.now();
+  const r = render('for (i = [0:20000]) warn(str("w", i)); part("a") square(10);');
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(r.warnings.length, 201);
+  assert.match(r.warnings[200], /warn\(\) gave more than 200 warnings; the rest are left out/);
+});

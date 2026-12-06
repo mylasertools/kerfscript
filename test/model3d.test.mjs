@@ -347,7 +347,7 @@ part("Post", stack = 3, at = [100, 0, 0]) { rect([10, 10]); engrave() translate(
       ['Post', 4],
     ],
   );
-  const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6 });
+  const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6, split: false });
   for (const b of bodies) assert.equal(openEdges(b), 0, b.name);
   const z = (name, kind = 'part') =>
     bodies.filter((b) => b.name === name && b.kind === kind).map((b) => box(b).map((v) => v[2]));
@@ -403,9 +403,16 @@ part("Post", stack = 3, at = [100, 0, 0]) { rect([10, 10]); engrave() translate(
   // the hill's 36 x 16 less the house's 10 x 10
   assert.equal(area(bodies.find((b) => b.name === 'Hill engrave')), 36 * 16 - 100);
 
-  const zip = Buffer.from(toModel(r, '3mf', { layout: 'print' })).toString('latin1');
-  const model = zip.slice(zip.indexOf('<?xml', zip.indexOf('3D/3dmodel.model')));
-  assert.equal((model.match(/<item /g) ?? []).length, 2);
+  const items = (options) => {
+    const zip = Buffer.from(toModel(r, '3mf', options)).toString('latin1');
+    const model = zip.slice(zip.indexOf('<?xml', zip.indexOf('3D/3dmodel.model')));
+    return (model.match(/<item /g) ?? []).length;
+  };
+  assert.equal(items({ layout: 'print', split: false }), 2);
+  // To print without supports the standee is two objects: the base with
+  // the strip under it, and the hill with its house
+  assert.equal(items({ layout: 'print' }), 3);
+  assert.deepEqual(overhangs(meshBodies(r, { layout: 'print' })), []);
 });
 
 test('the print layout makes a bent part bent, with what is glued on it, and a model with nothing placed flat', () => {
@@ -666,7 +673,7 @@ test('kerf render --print lays glued stacks out as one object each', () => {
 });
 
 test('overhangs() finds what hangs over air in the print layout, and not what a ledge or slope holds', () => {
-  const over = (src) => overhangs(meshBodies(render(src), { layout: 'print' }));
+  const over = (src) => overhangs(meshBodies(render(src), { layout: 'print', split: false }));
   // An upright cup and a stack of rings each a little wider: nothing
   assert.deepEqual(over('use <kerf/box>\n$thickness = 3;\nbox([60, 40, 30], lid = true);'), []);
   assert.deepEqual(
@@ -690,6 +697,105 @@ part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([6
     render('$print = true; part("x", at = [0, 0, 0]) rect(5);').assembly[0].print,
     undefined,
   );
+});
+
+test('a part with its tabs through a part printed bent prints with it', () => {
+  // The strip of a flex box is bent round its bottom, the bottom's tabs in
+  // its slots: printed apart, the bottom could not be put in the loop
+  const r = render(`use <kerf/hinge>
+$thickness = 3;
+flex_box([80, 60, 40], r = 15);`);
+  const bodies = meshBodies(r, { layout: 'print' });
+  const objects = [...new Set(bodies.map((b) => b.instance))].map((i) => ({
+    object: bodies.find((b) => b.instance === i).object,
+    parts: bodies.filter((b) => b.instance === i && b.kind === 'part').map((b) => b.name),
+  }));
+  assert.deepEqual(
+    objects.map((o) => [o.object, o.parts.sort().join(' ')]),
+    [
+      ['box', 'bottom side'],
+      ['lid', 'lid lid insert'],
+    ],
+  );
+  // It hangs over air inside the strip, and says so
+  assert.deepEqual(
+    overhangs(bodies).map((o) => [o.object, o.parts]),
+    [['box', ['bottom']]],
+  );
+});
+
+test('a mark on a face next to the bed does not lift the object off it', () => {
+  // The wall reaches a hundredth of a millimetre lower than the bottom, so
+  // the bottom's back face is just off the bed: its engraving cannot print
+  const r = render(`$thickness = 3;
+$print = "cup";
+part("bottom", print_on = "back", at = [0, 0, 0.01]) { rect([60, 40]); engrave(side = "back") translate([10, 10]) rect([20, 10]); }
+part("wall", at = [0, 3, 0], rotate = [90, 0, 0]) rect([60, 30]);`);
+  const bodies = meshBodies(r, { layout: 'print', markHeight: 0.6 });
+  const low = (b) => Math.min(...b.positions.filter((_, k) => k % 3 === 2));
+  assert.ok(Math.abs(Math.min(...bodies.filter((b) => b.kind === 'part').map(low))) < 1e-6);
+  assert.ok(bodies.every((b) => low(b) > -1e-6));
+  assert.deepEqual(overhangs(bodies), []);
+});
+
+test('a print group that would need support prints as a few objects that do not', () => {
+  const objects = (bodies) =>
+    [...new Set(bodies.map((b) => b.instance))].map((i) => ({
+      object: bodies.find((b) => b.instance === i).object,
+      parts: bodies.filter((b) => b.instance === i && b.kind === 'part').map((b) => b.name),
+    }));
+  // A cabinet: the front closes it, so whichever way it lies a panel is
+  // over air. The carcass with its shelf is one object, the front another
+  const cabinet = render(`$thickness = 3;
+$print = "cabinet";
+part("Floor", at = [0, 0, 0]) rect([60, 40]);
+part("Top", at = [0, 0, 97]) rect([60, 40]);
+part("Side", qty = 2, at = [[0, 0, 0], [57, 0, 0]], rotate = [90, 0, 90]) rect([40, 100]);
+part("Back", at = [0, 40, 0], rotate = [90, 0, 0]) rect([60, 100]);
+part("Shelf", at = [3, 0, 50]) rect([54, 37]);
+part("Front", at = [0, 3, 0], rotate = [90, 0, 0]) difference() { rect([60, 100]); translate([10, 20]) rect([40, 60]); }`);
+  const whole = meshBodies(cabinet, { layout: 'print', split: false });
+  assert.equal(objects(whole).length, 1);
+  assert.equal(overhangs(whole).length, 1);
+  const shared = meshBodies(cabinet, { layout: 'print' });
+  assert.deepEqual(overhangs(shared), []);
+  assert.deepEqual(
+    objects(shared).map((o) => [o.object, o.parts.sort().join(' ')]),
+    [
+      ['cabinet - Back', 'Back Floor Shelf Side Side Top'],
+      ['cabinet - Front', 'Front'],
+    ],
+  );
+  // The same solids either way, only laid out otherwise
+  assert.equal(
+    shared.reduce((n, b) => n + b.indices.length, 0),
+    whole.reduce((n, b) => n + b.indices.length, 0),
+  );
+  // A table told to lie on its top's back: the top is over air, and
+  // prints apart from its legs
+  const table = render(`$thickness = 3;
+$print = "table";
+part("top", print_on = "back", at = [0, 0, 40]) rect([100, 60]);
+part("leg", qty = 2, at = [[0, 0, 0], [97, 0, 0]], rotate = [90, 0, 90]) rect([60, 40]);`);
+  const tabled = meshBodies(table, { layout: 'print' });
+  assert.deepEqual(overhangs(tabled), []);
+  assert.deepEqual(
+    objects(tabled).map((o) => o.object),
+    ['table - leg', 'table - leg (2)', 'table - top'],
+  );
+  // The lintel of a window is a short bridge: a cup with a window in two
+  // walls has one over air however it lies, and stays one object
+  const windowed = render(`$thickness = 3;
+$print = "cup";
+part("bottom", at = [0, 0, 0]) rect([60, 40]);
+part("wall", at = [0, 3, 3], rotate = [90, 0, 0]) difference() { rect([60, 30]); translate([20, 8]) rect([20, 10]); }
+part("end", at = [0, 0, 3], rotate = [90, 0, 90]) difference() { rect([40, 30]); translate([10, 8]) rect([20, 10]); }`);
+  const cup = meshBodies(windowed, { layout: 'print' });
+  assert.equal(objects(cup).length, 1);
+  assert.equal(overhangs(cup).length, 1);
+  assert.ok(overhangs(cup)[0].area < 100);
+  // ...unless less than that is asked to be shared out
+  assert.equal(objects(meshBodies(windowed, { layout: 'print', split: 20 })).length, 2);
 });
 
 test('parts that move as the model opens print apart from the body they move against', () => {
@@ -782,6 +888,23 @@ $print = "set";`;
   );
   assert.equal(piece[0].object, 'base');
   assert.throws(() => render('print(3) part("a") square(5);'), /print\(\) needs a name/);
+});
+
+test('print_whole keeps a print object whole where it needs supports', () => {
+  const src = (whole) => `$thickness = 3;
+$print = "cabinet";
+part("Floor", at = [0, 0, 0]) rect([60, 40]);
+part("Top", at = [0, 0, 97]) rect([60, 40]);
+part("Side", qty = 2, at = [[0, 0, 0], [57, 0, 0]], rotate = [90, 0, 90]) rect([40, 100]);
+part("Back", at = [0, 40, 0], rotate = [90, 0, 0]) rect([60, 100]);
+part("Front", ${whole} at = [0, 3, 0], rotate = [90, 0, 0]) rect([60, 100]);`;
+  const count = (bodies) => new Set(bodies.map((b) => b.instance)).size;
+  assert.equal(count(meshBodies(render(src('')), { layout: 'print' })), 2);
+  const kept = meshBodies(render(src('print_whole = true,')), { layout: 'print' });
+  assert.equal(count(kept), 1);
+  assert.equal(overhangs(kept).length, 1);
+  assert.equal(count(meshBodies(render(src('print_whole = false,')), { layout: 'print' })), 2);
+  assert.throws(() => render(src('print_whole = "yes",')), /print_whole must be true or false/);
 });
 
 test('without print_on, an object that would hang over air lies the way that needs least support', () => {

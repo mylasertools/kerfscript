@@ -5,7 +5,14 @@
 // parts and hardware the step adds. A standalone HTML page, to print or
 // save as PDF from a browser.
 
-import { bendPoint, bentPieces, meshPieces, type AssemblyPart } from './assembly.js';
+import {
+  bendPoint,
+  bentPieces,
+  meshPieces,
+  multiply,
+  placementMatrix,
+  type AssemblyPart,
+} from './assembly.js';
 import { HARDWARE_COLORS, HARDWARE_KINDS } from './hardware.js';
 import type { RenderResult } from './render.js';
 
@@ -117,6 +124,27 @@ export function partFaces(p: AssemblyPart, color: string, stroke: string): Face[
   return faces;
 }
 
+// How far a model is turned about its upright axis so that its front, as
+// $front gives it, faces the front of the picture
+const FRONT_TURN = { '-y': 0, '+y': 180, '-x': 90, '+x': -90 } as const;
+
+/** The placed parts and the hardware, turned so the model's front faces
+ * the front of a picture */
+export function facingFront(r: RenderResult): {
+  parts: AssemblyPart[];
+  hardware: RenderResult['hardware'];
+} {
+  const parts = r.assembly.filter((a) => a.placed);
+  const deg = FRONT_TURN[r.front ?? '-y'];
+  if (!deg) return { parts, hardware: r.hardware };
+  const m = placementMatrix({ at: [0, 0, 0], rotate: [0, 0, deg] });
+  const turn = (p: number[]): V3 => apply(m, [p[0], p[1], p[2]]);
+  return {
+    parts: parts.map((p) => ({ ...p, matrix: multiply(m, p.matrix) })),
+    hardware: r.hardware.map((h) => ({ ...h, from: turn(h.from), to: turn(h.to) })),
+  };
+}
+
 export function hardwareFaces(h: RenderResult['hardware'][number], color: string): Face[] {
   // A rod as a thick line: one face of two points, drawn with its width
   const size = typeof h.size === 'number' ? h.size : Math.max(...h.size);
@@ -220,7 +248,7 @@ export const WOOD = '#d9bf91',
 export function instructionsHtml(r: RenderResult, title: string): string {
   const numberOf = new Map<string, number>();
   r.parts.forEach((p, i) => numberOf.set(p.name, p.label ?? i + 1));
-  const parts = r.assembly.filter((a) => a.placed);
+  const { parts, hardware: turned } = facingFront(r);
   const steps = r.steps.length ? r.steps : ['Put the parts together'];
   const stepOf = (n: number | undefined) => (r.steps.length ? (n ?? 0) : 1);
   const hwColor = (kind: string) =>
@@ -244,7 +272,7 @@ export function instructionsHtml(r: RenderResult, title: string): string {
         ),
       );
     }
-    for (const h of r.hardware) {
+    for (const h of turned) {
       const s = r.steps.length ? h.step : 1;
       if (s <= k)
         faces.push(...hardwareFaces(h, s === k ? hwColor(h.kind) : shade(hwColor(h.kind), 0.8)));

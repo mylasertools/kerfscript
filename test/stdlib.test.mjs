@@ -582,6 +582,10 @@ part("floor", at = [-30, -30, -3], slots = ["tree front", "tree side"]) square(6
     () => render(`${lib}halved_pair("t", cap = 30, feet = [0]) tree();`),
     /foot at x = 0 runs into its slot/,
   );
+  // The profile alone, with no art, makes no warning about a missing child
+  const plain = render(`${lib}halved_pair("tree", cap = 30, feet = [[-10, 4], [10, 4]]) tree();`);
+  assert.deepEqual(plain.warnings, []);
+  assert.ok(!piece(plain, 'tree front').engrave);
   // Uncapped, the side's slot from above would cut off the point
   assert.throws(() => render(`${lib}halved_pair("t") tree();`), /the side is narrower/);
 });
@@ -691,4 +695,137 @@ test('stand_slots() cuts the slots the assembly needs for stand_tabs()', () => {
       0.05,
     );
   }
+});
+
+// kerf/scales
+
+test('ticks are minor, half way and major, and hang down on request', () => {
+  const lines = (src) => {
+    const r = render(`use <kerf/scales>\npart("a") { rect([60, 20]); score() ${src}; }`);
+    assert.deepEqual(r.warnings, []);
+    return r.assembly.length ? r : r;
+  };
+  const r = render('use <kerf/scales>\necho([for (x = [0, 1, 5, 10, 12]) scale_kind(x, 10, 1)]);');
+  assert.deepEqual(r.echoes, ['[2, 0, 1, 2, 0]']);
+  // An odd number of minors to a major has no half way tick
+  assert.deepEqual(
+    render('use <kerf/scales>\necho([for (x = [0, 3, 6, 9]) scale_kind(x, 9, 3)]);').echoes,
+    ['[2, 0, 0, 2]'],
+  );
+  lines('ticks(50, hang = true)');
+  assert.deepEqual(
+    render('use <kerf/scales>\necho(scale_text(0.1 + 0.2), scale_text(3));').echoes,
+    ['0.3, 3'],
+  );
+});
+
+test('dial angles start at the top and run clockwise; numbers 1 to n end on top', () => {
+  const r = render(
+    'use <kerf/scales>\necho(dial_angle(0, 60), dial_angle(15, 60), dial_angle(5, 10, 225, -270));',
+  );
+  assert.deepEqual(r.echoes, ['90, 0, 90']);
+  assert.throws(
+    () => render('use <kerf/scales>\ndial_ticks(20, count = 0);'),
+    /count of 1 or more/,
+  );
+});
+
+// kerf/holes
+
+test('mount holes by name, centred, with the bore on request', () => {
+  const r = render(
+    'use <kerf/holes>\necho(mount_points("fan 120"), mount_hole("Fan 120"), mount_bore("nema 17"), mount_bore("vesa 100"), len(mount_points("arduino mega")));',
+  );
+  assert.deepEqual(r.echoes, [
+    '[[-52.5, -52.5], [-52.5, 52.5], [52.5, -52.5], [52.5, 52.5]], 4.3, 22.5, 0, 6',
+  ]);
+  // A board's holes are about its centre
+  const uno = render('use <kerf/holes>\necho(mount_points("arduino uno")[0]);').echoes[0];
+  assert.equal(uno, '[-20.32, -24.13]');
+  assert.throws(
+    () => render('use <kerf/holes>\nmount_holes("fan 99");'),
+    /no mount "fan 99"; there are fan 40/,
+  );
+});
+
+test('stitch holes divide a path evenly and go round an outline inset', () => {
+  const r = render(
+    'use <kerf/holes>\necho(len(stitch_points([[0, 0], [100, 0]], 4)), len(stitch_points([[0, 0], [10, 0], [10, 10], [0, 10]], 4, closed = true)), stitch_points([[0, 0], [100, 0]], 50, inset = 2));',
+  );
+  assert.deepEqual(r.echoes, ['26, 10, [[0, 2], [50, 2], [100, 2]]']);
+  const plate = render(
+    'use <kerf/holes>\npart("p") difference() { rect([200, 120], center = true); peg_holes(6, 4, stagger = true); }',
+  );
+  assert.deepEqual(plate.warnings, []);
+});
+
+// kerf/holders
+
+test('holders, tiers and a lit base go together without warnings', () => {
+  const r = render(`use <kerf/holders>
+$thickness = 3;
+holder([160, 60], 60) for (i = [0:5]) translate([20 + i * 24, 30]) circle(d = 12);
+place(at = [0, 100, 0]) tiers(3, 30, 40, 200);
+place(at = [0, 300, 0]) led_base(150, panel = 5) rect([150, 100], r = 6);
+part("comb", at = [250, 0, 0]) comb(8);`);
+  assert.deepEqual(r.warnings, []);
+  const qty = Object.fromEntries(r.parts.map((p) => [p.name, p.qty]));
+  assert.deepEqual(qty, {
+    'Holder top': 1,
+    'Holder base': 1,
+    'Holder side': 2,
+    'Tiers side': 2,
+    'Tiers shelf': 3,
+    'Tiers back': 1,
+    'Sign floor': 1,
+    'Sign channel': 2,
+    'Sign slot': 2,
+    Sign: 1,
+    comb: 1,
+  });
+  // The panel is on its own sheet thickness, the base on $thickness
+  assert.equal(r.parts.find((p) => p.name === 'Sign').thickness, 5);
+  assert.equal(r.parts.find((p) => p.name === 'Sign slot').thickness, 3);
+  // The sides and plates have slots cut for each other
+  assert.ok(r.parts.find((p) => p.name === 'Holder top').cutLength > 160 * 2 + 60 * 2 + 6 * 37);
+  assert.deepEqual(size(r, 'comb'), [108, 50]);
+  assert.deepEqual(render('use <kerf/holders>\necho(comb_width(8));').echoes, ['108']);
+  assert.throws(() => render('use <kerf/holders>\nled_base(100, layers = 3);'), /4 layers or more/);
+});
+
+// kerf/folds
+
+test('fold lines score, perforate or engrave a channel on the back', () => {
+  const r = render(`use <kerf/folds>
+$thickness = 0.5;
+part("card", at = [0, 0, 0], fold = [[60, 0], [60, 80], 90]) { rect([120, 80]); fold_line([60, 0], [60, 80]); }
+part("ticket", at = [0, 100, 0], fold = [[40, 0], [40, 50], 45]) { rect([100, 50]); fold_line([40, 0], [40, 50], "perforate"); }
+part("board", $thickness = 3, at = [0, 200, 0], fold = [[50, 0], [50, 60], 90]) { rect([100, 60]); fold_line([50, 0], [50, 60], "relief", width = 5); }
+echo(perforation([0, 0], [10, 0], 3, 1), len(perforation([0, 0], [50, 0])), perforation([0, 0], [1.5, 0]));`);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.echoes, ['[[[1, 0], [4.5, 0]], [[5.5, 0], [9, 0]]], 12, []']);
+  assert.equal(piece(r, 'card').score.lines.length, 1);
+  // The dashes are cut: 48 mm of them inside the ticket, less the gaps
+  near(r.parts.find((p) => p.name === 'ticket').cutLength, 300 + 48 - 11, 1);
+  assert.ok(piece(r, 'board')['engrave-back'].regions.length > 0);
+  assert.throws(
+    () => render('use <kerf/folds>\nfold_line([0, 0], [1, 0], "crease");'),
+    /style must be "score", "perforate" or "relief"/,
+  );
+});
+
+// kerf/stairs
+
+test('stairs climb by their rise and run, the treads level in the stringers', () => {
+  const r = render(`use <kerf/stairs>
+$thickness = 3;
+stairs(6, 18, 25, 60);
+part("landing", at = [0, 150, 105]) rect([60, 40]);`);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(size(r, 'Stairs stringer'), [150, 108]);
+  assert.deepEqual(size(r, 'Stairs tread'), [60, 25]);
+  assert.equal(r.parts.find((p) => p.name === 'Stairs tread').qty, 6);
+  // Each stringer has a slot for each tread
+  assert.equal(holes(piece(r, 'Stairs stringer').cut).length, 6);
+  assert.throws(() => render('use <kerf/stairs>\nstairs(0);'), /steps must be 1 or more/);
 });

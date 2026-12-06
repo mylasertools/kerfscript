@@ -84,6 +84,31 @@ base. `print_on = "back"` or `"front"` names the face. A stack of
 parallel layers lies on its bigger end: a lid glued over a smaller
 insert prints on the lid.
 
+An object of several parts that would need supports whichever way it
+lies, a print group or a part with what is glued on it, prints as a few
+objects that do not. A cabinet closed by its front has a panel over air
+on every side, so its carcass and shelves print as one object, lying on
+the back, and the front as another. The object is laid the way that
+keeps the most of it whole, and the parts that hang over air then are
+taken off it with what they hold; they print as an object of their own
+where they touch, shared out again if they need it. Each object is named
+after the group and its biggest part, as "cabinet - Back" and "cabinet -
+Front", or after its biggest part alone where the parts were only glued.
+
+An object stays whole with less than 100 mm² over air, as the lintel of
+a small window or the end of a finger, which print as short bridges. It
+stays whole too where a little hangs under each of many parts, as round
+a globe of layers, and where sharing it out would leave half as much
+over air or more. Parts with `print = "each"` are not shared out, and
+a part whose tabs pass through a part printed bent stays with it, as
+the bottom of `flex_box()` in its strip: it could not be put in after. A
+model of very many parts that cannot print joined, as a bowl of twisted
+slats, prints as its parts laid flat.
+
+To print an object whole anyway, with supports, give one of its parts
+`print_whole = true`. From the command line, `kerf render model.kerf
+--print --whole -o model.3mf` keeps every object whole.
+
 Everything glued on a part of the group comes with it, unless it has a
 print name of its own. `print = "each"` prints every copy of a part as
 an object of its own, as coasters stacked in the assembly to show them.
@@ -179,6 +204,9 @@ triangles in millimetres) for a viewer of your own, and `toGlb()`, `to3mf()`
 and `toStl()` write them. The options are `layout` (`"assembled"`,
 `"flat"` or `"print"`), `markHeight`, `lineWidth`, `slitWidth`, `hinges`
 (`false` leaves the cuts of living hinges out, as the print layout does),
+`split` (`false` keeps an object that needs supports whole; a
+number is how much of it may hang over air before it is shared out, in
+mm², 100 unless given),
 `hardware` and `gap`. A part or mark body has `matrix`, the 4 x 4 matrix
 (row by row, as `result.assembly` has it) that takes its part's own
 coordinates, the outline in x and y and z from 0 at the back to the

@@ -6,7 +6,7 @@ const SRC = `
 layer("red", mode = "paint", color = "red");
 material(name = "plywood") {
   part("cap", at = [0, 0, 0], paint = "blue") { rect([50, 50]); layer("red") circle(d = 20); }
-  part("base", at = [0, 0, 10]) {
+  part("base", at = [0, 0, 3]) {
     rect([50, 50]);
     layer("red") translate([25, 25]) circle(d = 20);
     engrave() rect([5, 5]);
@@ -99,4 +99,73 @@ test('vellum, paper and frosted acrylic are translucent; clear acrylic is clear'
   const vellum = json.materials.find((m) => m.name === 'vellum');
   assert.equal(vellum.alphaMode, 'BLEND');
   assert.ok(vellum.extensions.KHR_materials_transmission.transmissionFactor > 0);
+});
+
+test('$paint = false leaves parts and paint layers unpainted', () => {
+  const src = (pre) => `${pre}${SRC}`;
+  const painted = render(src(''));
+  const bare = render(src('$paint = false;'));
+  assert.equal(painted.parts.find((p) => p.name === 'cap').paint, '#2f64b5');
+  assert.equal(bare.parts.find((p) => p.name === 'cap').paint, undefined);
+  const marks = (r) => r.assembly.flatMap((p) => p.marks ?? []).filter((m) => m.layer === 'red');
+  assert.ok(marks(painted).length > 0);
+  assert.equal(marks(bare).length, 0);
+  // The engraving is still there, and the cut is the same
+  assert.ok(bare.assembly.some((p) => (p.marks ?? []).some((m) => m.layer === 'engrave')));
+  assert.equal(bare.sheets[0].svg.includes('<path'), true);
+  assert.deepEqual(bare.warnings, []);
+});
+
+const areaOf = (regions) =>
+  regions.reduce((s, r) => {
+    let a = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, y0] = r[i];
+      const [x1, y1] = r[(i + 1) % r.length];
+      a += x0 * y1 - x1 * y0;
+    }
+    return s + a / 2;
+  }, 0);
+
+test('a later paint layer covers an earlier one on the same face', () => {
+  const r = render(`
+layer("red", mode = "paint", color = "red");
+layer("blue", mode = "paint", color = "blue");
+part("a", at = [0, 0, 0]) {
+  rect([60, 40], center = true);
+  layer("red") rect([20, 20], center = true);
+  layer("blue") translate([10, 0]) rect([20, 20], center = true);
+  layer("red", side = "back") translate([10, 0]) rect([20, 20], center = true);
+}`);
+  assert.deepEqual(r.warnings, []);
+  const marks = r.assembly[0].marks;
+  const red = marks.find((m) => m.layer === 'red' && m.side === 'front');
+  const blue = marks.find((m) => m.layer === 'blue');
+  // Red loses the half that blue covers; blue keeps all of it
+  assert.ok(Math.abs(areaOf(red.regions) - 200) < 1);
+  assert.ok(Math.abs(areaOf(blue.regions) - 400) < 1);
+  // Paint on the back face is not covered by paint on the front
+  const back = marks.find((m) => m.side === 'back');
+  assert.ok(Math.abs(areaOf(back.regions) - 400) < 1);
+  assert.equal(meshBodies(r).filter((b) => b.kind === 'mark').length, 3);
+});
+
+test('a paint layer can go on both faces', () => {
+  const src = (side) => `
+layer("red", mode = "paint", color = "red");
+part("flag", at = [0, 0, 0]) { rect([60, 40]); layer("red", side = ${side}) rect([30, 40]); }`;
+  const r = render(src('"both"'));
+  assert.deepEqual(r.warnings, []);
+  const sides = r.assembly[0].marks.map((m) => m.side).sort();
+  assert.deepEqual(sides, ['back', 'front']);
+  for (const m of r.assembly[0].marks) assert.ok(Math.abs(areaOf(m.regions) - 1200) < 1);
+  // Only paint has both faces; a mark is made on one face at a time
+  assert.throws(
+    () => render('part("a") { rect(10); engrave(side = "both") rect(2); }'),
+    /side must be "front" or "back"/,
+  );
+  assert.throws(
+    () => render('part("a") { rect(10); layer("x", side = "both") rect(2); }'),
+    /side must be "front" or "back", got/,
+  );
 });

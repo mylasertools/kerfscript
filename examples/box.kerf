@@ -1,4 +1,4 @@
-// Finger-jointed box with a lid.
+// Finger-jointed box: pick its lid, its bottom and its handles.
 use <kerf/box>
 
 /* [Size] */
@@ -8,8 +8,16 @@ width = 120; // [40:5:400]
 depth = 80; // [40:5:400]
 // Outer height
 height = 50; // [20:5:300]
-// Closed box with a lid
-lid = true;
+
+/* [Lid and bottom] */
+// The lid: glued on, or one that lifts, slides, turns or fits over
+lid = "fixed"; // [none, fixed, lift, slide, pivot, telescope]
+// A flush bottom, or one set up inside the walls
+bottom = "flush"; // [flush, inset]
+// Arch the walls under an inset bottom into feet
+feet = false;
+// A hand slot in each side
+handles = false;
 
 /* [Material] */
 // Sheet thickness
@@ -17,4 +25,5 @@ $thickness = 3; // [1.5:0.5:10]
 // Beam width, compensated on every cut
 $kerf = 0.15; // [0:0.01:0.5]
 
-box([width, depth, height], lid = lid);
+box([width, depth, height], lid = lid, bottom = bottom, raise = feet ? max(8, $thickness + 4) : 5,
+  skirt = feet && bottom == "inset" ? "feet" : "plain", handles = handles);

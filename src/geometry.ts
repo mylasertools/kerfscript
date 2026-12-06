@@ -37,9 +37,13 @@ export interface PartShape {
   print?: string;
   // The face its print object lies on: this part's back or front
   printOn?: 'back' | 'front' | 'auto';
+  // Its print object stays whole, even where it needs supports
+  printWhole?: boolean;
   // How many separate pieces it is meant to cut into, or "any": a part of
   // loose pieces, as a pair of eyes, without a warning
   pieces?: number | 'any';
+  // Round reliefs this big in its inside corners, cut after its slots
+  relief?: number;
   placements?: Placement[];
   // Glued layers per placement, stacked along the part's own z
   stack?: number;
@@ -80,6 +84,8 @@ export interface PartShape {
   // Pressed into the part it is glued to, as an inlay: they overlap on
   // purpose
   pressFit?: boolean;
+  // Meant to touch nothing in the assembly: a ball, a loose piece
+  free?: boolean;
   // Cut mirrored, left to right
   mirrored?: boolean;
   // Which of the part() call's copies these are, 1 up, when mirror per
@@ -619,6 +625,63 @@ export function area(p: Poly): number {
   for (let i = 0, j = p.length - 1; i < p.length; j = i++)
     a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]);
   return -a / 2;
+}
+
+/** Round reliefs for the inside corners of `material` (rings as union()
+ * gives them, the material on the left of each): a circle of radius `r`
+ * through each corner that turns by `turn` degrees or more (75: square
+ * corners, not those of a hexagon or a pentagon), its centre on
+ * the bisector into the material, so a square corner pushed into it seats
+ * and a brittle sheet does not crack from the corner. Curves, made of many
+ * small turns, get none. */
+export function cornerReliefs(material: Poly[], r: number, turn = 75): Poly[] {
+  if (!(r > 0)) return [];
+  const out: Poly[] = [];
+  const sides = 16;
+  // A hair under the angle given, so a corner of exactly that angle gets
+  // one whichever way the part is turned
+  const least = turn - 1e-6;
+  for (const ring of material) {
+    const n = ring.length;
+    if (n < 3) continue;
+    for (let i = 0; i < n; i++) {
+      const p = ring[(i + n - 1) % n];
+      const v = ring[i];
+      const q = ring[(i + 1) % n];
+      let ax = v[0] - p[0],
+        ay = v[1] - p[1],
+        bx = q[0] - v[0],
+        by = q[1] - v[1];
+      const la = Math.hypot(ax, ay),
+        lb = Math.hypot(bx, by);
+      if (la < 1e-9 || lb < 1e-9) continue;
+      ax /= la;
+      ay /= la;
+      bx /= lb;
+      by /= lb;
+      // A right turn, the material on the left: an inside corner, turning
+      // by that many degrees
+      const cross = ax * by - ay * bx;
+      const dot = ax * bx + ay * by;
+      if (!(cross < 0) || (Math.atan2(-cross, dot) * 180) / Math.PI < least) continue;
+      let ux = ax - bx,
+        uy = ay - by;
+      const lu = Math.hypot(ux, uy);
+      ux /= lu;
+      uy /= lu;
+      const cx = v[0] + ux * r,
+        cy = v[1] + uy * r;
+      const c: Poly = [];
+      for (let k = 0; k < sides; k++) {
+        const t = (2 * Math.PI * k) / sides;
+        // A little bigger than r, so its flats still reach the corner
+        const R = r / Math.cos(Math.PI / sides);
+        c.push([cx + R * Math.cos(t), cy + R * Math.sin(t)]);
+      }
+      out.push(c);
+    }
+  }
+  return out;
 }
 
 /** The area of regions (holes counting against it) and their centroid. */

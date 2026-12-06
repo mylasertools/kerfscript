@@ -1,0 +1,122 @@
+// kerf/holders: racks, holders and stands for a workshop, a desk or a
+// craft stall: a comb of slots, a two-plate holder for pens, brushes,
+// bits and jars, stepped tiers, and a lit base for an edge-lit sign.
+// Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
+
+use <kerf/tabs>
+
+// The width of a comb() with `count` slots `pitch` apart and `margin` at
+// each end.
+function comb_width(count, slot = 4, pitch = 12, margin = 10) =
+  2 * margin + (count - 1) * pitch + slot;
+
+// A board `height` tall with `count` open slots `slot` wide and `depth`
+// deep down from its top edge, `pitch` apart and `margin` from each end,
+// their bottoms round: for cables, earrings, thread, records, tablets,
+// plates and coasters. x from 0, y from 0 up.
+module comb(count = 6, slot = 4, depth = 30, pitch = 12, height = 50, margin = 10, r = 2) {
+  assert(count >= 1, "comb(): count must be 1 or more");
+  assert(depth < height, "comb(): the slots must be less deep than the board is tall");
+  w = comb_width(count, slot, pitch, margin);
+  difference() {
+    rect([w, height], r = r);
+    for (i = [0:count - 1])
+      translate([margin + i * pitch, height - depth]) {
+        translate([slot / 2, slot / 2]) circle(d = slot);
+        translate([0, slot / 2]) rect([slot, depth]);
+      }
+  }
+}
+
+// A holder of two plates `size` across, `height` apart from the bottom
+// of the base to the top of the top plate, joined by a side panel at each
+// end. The children are the holes in the top plate, drawn on it with
+// [0, 0] at its corner, as circles for pens, brushes, bits, test tubes,
+// spice jars or nail polish; the base stops what goes through. The sides
+// stand `margin` in from the ends and have tabs through slots in both
+// plates. Parts: `name` top, `name` base and `name` side (2); laid out to
+// 3D print, one object.
+module holder(size = [160, 60], height = 60, margin = 5, r = 3, name = "Holder") {
+  t = $thickness;
+  w = size[0];
+  d = size[1];
+  assert(height > 3 * t, "holder(): height must be more than three thicknesses");
+  assert(margin >= 0 && w > 2 * (margin + t), "holder(): the plates are too narrow for the sides");
+  inset = min(5, d / 6);
+  part(str(name, " top"), print = name, at = [0, 0, height - t], slots = [str(name, " side")]) difference() {
+    rect([w, d], r = r);
+    children();
+  }
+  part(str(name, " base"), print = name, print_on = true, at = [0, 0, 0], slots = [str(name, " side")])
+    rect([w, d], r = r);
+  part(str(name, " side"), print = name, qty = 2, at = [[margin, 0, 0], [w - margin - t, 0, 0]], rotate = [90, 0, 90])
+    translate([inset, t]) {
+      rect([d - 2 * inset, height - 2 * t]);
+      tabs(d - 2 * inset);
+      translate([d - 2 * inset, height - 2 * t]) rotate(180) tabs(d - 2 * inset);
+    }
+}
+
+// Stepped tiers: `n` shelves `run` deep, each `rise` above the one in
+// front of it, between two stepped sides, `width` wide in all, with a
+// back as tall as the top tier. For spices, figures, nail polish and
+// paint pots. Each shelf sits a thickness under the top of its step, so a
+// rail of the side runs above it, and the shelves and the back have tabs
+// through slots in the sides. The front is on y = 0 and the sides on x = 0
+// and x = `width`. Parts: `name` side (2), `name` shelf (n) and `name`
+// back.
+module tiers(n = 3, rise = 30, run = 40, width = 200, name = "Tiers") {
+  t = $thickness;
+  assert(n >= 1, "tiers(): n must be 1 or more");
+  assert(rise > 3 * t && run > 2 * t, "tiers(): each step must be more than three thicknesses high and two deep");
+  depth = n * run;
+  inner = width - 2 * t;
+  // The side's profile seen from -x, the front at u = 0; behind the top
+  // step the back, and a thickness of side behind that
+  steps = concat(
+    [[0, 0], [depth + 2 * t, 0], [depth + 2 * t, n * rise]],
+    [for (i = [n - 1:-1:0], k = [0, 1]) [i * run, (i + 1 - k) * rise]]
+  );
+  part(str(name, " side"), print = name, qty = 2, at = [[0, 0, 0], [width - t, 0, 0]], rotate = [90, 0, 90], slots = [str(name, " shelf"), str(name, " back")])
+    polygon(steps);
+  part(str(name, " shelf"), print = name, qty = n, at = [for (i = [0:n - 1]) [0, i * run, (i + 1) * rise - 2 * t]])
+    translate([t, 0]) tab_rect([inner, run], [false, true, false, true]);
+  // The back, from a thickness off the ground to a thickness under the top
+  part(str(name, " back"), print = name, at = [0, depth + t, t], rotate = [90, 0, 0])
+    translate([t, 0]) tab_rect([inner, n * rise - 2 * t], [false, true, false, true]);
+}
+
+// A lit base for an edge-lit sign: a panel `panel` thick and `width` wide
+// stands in a slot in a stack of layers, over a channel for an LED strip
+// `strip` wide, with a notch at the back for its cable. The base is
+// `size` across ([length, depth]) and `layers` sheets deep; the top two
+// hold the panel, the rest under them hold the strip, and the panel's
+// bottom corners rest on the ends of the channel, `ledge` long. The
+// children are the panel's drawing, `width` wide with its bottom edge on
+// y = 0 from x = 0; engrave it to catch the light. Parts: `name` (the
+// panel, its sheet `panel` thick), `name` slot (2), `name` channel and
+// `name` floor.
+module led_base(width = 150, size, panel = 3, strip = 10, layers = 5, ledge = 6, clearance = 0.15, r = 4, name = "Sign") {
+  t = $thickness;
+  assert(layers >= 4, "led_base(): it takes 4 layers or more: a floor, the channel and two for the slot");
+  s = is_undef(size) ? [width + 30, max(40, strip + 20)] : size;
+  assert(s[0] > width + 2 * t && s[1] > strip + 2 * t, "led_base(): the base is too small for the panel or the strip");
+  x0 = (s[0] - width) / 2;
+  y0 = s[1] / 2;
+  channel = layers - 3;
+  module slab() rect(s, r = r);
+  part(str(name, " floor"), print = name, at = [0, 0, 0]) slab();
+  part(str(name, " channel"), print = name, stack = channel, at = [0, 0, t]) difference() {
+    slab();
+    // The strip's channel under the panel, and its cable out at the back
+    translate([x0 + ledge, y0 - strip / 2]) rect([width - 2 * ledge, strip]);
+    translate([x0 + width - ledge - 8, y0]) rect([8, s[1]]);
+  }
+  part(str(name, " slot"), print = name, stack = 2, at = [0, 0, (layers - 2) * t]) difference() {
+    slab();
+    translate([x0 - clearance / 2, y0 - (panel + clearance) / 2]) rect([width + clearance, panel + clearance]);
+  }
+  // The panel stands on the ends of the channel, in its own sheet
+  $thickness = panel;
+  part(name, at = [x0, y0 + panel / 2, (layers - 2) * t], rotate = [90, 0, 0]) children();
+}

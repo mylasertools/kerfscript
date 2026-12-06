@@ -73,7 +73,9 @@ for (side = [-1, 1], j = [1:levels]) {
     for (back = [false, true], k = [0:1]) {
       y = back ? depth + washer_gap + t + (j - 1) * (t + washer_gap) : -washer_gap - (j - 1) * (t + washer_gap);
       part(str(side < 0 ? "Left" : "Right", " link ", j, back ? " back " : " front ", k + 1),
-        at = pivot(side, j - 1, k) + [0, y, 0], rotate = [90, -(side < 0 ? angle : 180 - angle), 0]) link();
+        at = pivot(side, j - 1, k) + [0, y, 0], rotate = [90, -(side < 0 ? angle : 180 - angle), 0],
+        // On its pins and standoffs, clear of the trays
+        loose = true) link();
     }
   }
   if (lids && j == levels) step("Glue a locator under each lid and set the lids on the top trays") {

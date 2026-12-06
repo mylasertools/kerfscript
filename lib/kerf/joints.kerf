@@ -23,6 +23,8 @@ module halved_pair(name, at = [0, 0, 0], cap = undef, feet = [], side_feet = und
   t = $thickness;
   c = clearance;
   m = is_undef($min_width) ? 1.5 : $min_width;
+  // Whether there is art: read here, as $children inside pair() is its own
+  art = $children > 1;
   sw = t + c;
   // [x, width] for each foot
   function each_foot(list) = [for (f = list) is_list(f) ? [f[0], f[1]] : [f, 3]];
@@ -88,7 +90,7 @@ module halved_pair(name, at = [0, 0, 0], cap = undef, feet = [], side_feet = und
     children(0);
     pair($bounds) {
       children(0);
-      if ($children > 1) children(1);
+      if (art) children(1);
     }
   }
 }

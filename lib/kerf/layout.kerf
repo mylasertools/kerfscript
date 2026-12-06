@@ -1,0 +1,25 @@
+// kerf/layout: parts set out in the assembly by a rule.
+// Copyright (c) 2026 MyLaserTools. AGPL-3.0-only or MyLaserTools commercial licence.
+
+// Its children `n` times round a circle about the z axis, each copy `r`
+// from the middle and turned to face out: the walls of a tower, the posts
+// of a bandstand, the seats of an arena. Draw one copy as it stands at the
+// front, facing -y, centred on x = 0 with its outer face at y = 0; a part
+// inside needs its own name for each copy, as str("wall ", $around).
+// `start` is the angle of the first copy, 0 for the front, counted
+// anticlockwise seen from above, and `sweep` how much of the circle the
+// copies share. $around is the copy's number from 0, and $around_angle
+// its angle.
+module around(n, r, start = 0, sweep = 360) {
+  assert(n >= 1, "around() needs n of 1 or more");
+  for (i = [0:n - 1]) {
+    a = start + sweep * i / (sweep == 360 ? n : max(1, n - 1));
+    $around = i;
+    $around_angle = a;
+    place(at = [r * sin(a), -r * cos(a), 0], rotate = [0, 0, a]) children();
+  }
+}
+
+// How wide each of `n` flat panels is for their outer faces to meet edge
+// to edge round a circle, the faces `r` from the middle.
+function around_width(n, r) = 2 * r * tan(180 / n);

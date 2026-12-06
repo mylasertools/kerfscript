@@ -53,6 +53,38 @@ function literal(e: Expr): { ok: boolean; value?: Value } {
   }
 }
 
+// `text` cut at each `sep` that is not inside double quotes, into no more
+// than `most` pieces: "a:\"Red, cream and blue\", b:Green" at "," is two.
+// A quote opens a label only where the label starts (after a comma or a
+// colon) and closes only where it ends, so an inch mark, as 35 mm
+// (1 3/8"), stays part of its label
+function splitOutsideQuotes(text: string, sep: string, most = Infinity): string[] {
+  const out: string[] = [];
+  let quoted = false;
+  let from = 0;
+  const before = (i: number) => {
+    let k = i - 1;
+    while (k >= 0 && /\s/.test(text[k])) k--;
+    return k < 0 ? '' : text[k];
+  };
+  const after = (i: number) => {
+    let k = i + 1;
+    while (k < text.length && /\s/.test(text[k])) k++;
+    return k >= text.length ? '' : text[k];
+  };
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') {
+      if (!quoted) quoted = ['', ',', ':'].includes(before(i));
+      else if (['', ',', ':'].includes(after(i))) quoted = false;
+    } else if (text[i] === sep && !quoted && out.length < most - 1) {
+      out.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(text.slice(from));
+  return out;
+}
+
 // A menu worked out by a function, as `// [figure_names("easter")]`: the
 // call run with the program's built-in libraries, a list of names or of
 // [value, label]. Undefined when it is not a call or does not give a list.
@@ -98,8 +130,9 @@ export function parameters(source: string): { parameters: Parameter[] } {
   // Settings whose `when` follows a [...], so it is surely a condition
   const afterControl = new Set<Parameter>();
   for (const s of program.body) {
-    // $print names the program's print group, never a setting
-    if (s.kind !== 'assign' || /^\$(f[nas]|print)$/.test(s.name)) continue;
+    // $print names the program's print group, $view how it shows and
+    // $front which side faces the viewer, never settings
+    if (s.kind !== 'assign' || /^\$(f[nas]|print|view|front)$/.test(s.name)) continue;
     const lit = literal(s.value);
     if (!lit.ok) continue;
     const group =
@@ -140,8 +173,13 @@ export function parameters(source: string): { parameters: Parameter[] } {
         body.includes(',') ||
         (/[a-zA-Z"]/.test(body) && !/^-?[\d.]+(:-?[\d.]+){0,2}$/.test(body))
       ) {
-        p.options = body.split(',').map((raw) => {
-          const [val, label] = raw.split(':').map((x) => x.trim().replace(/^"|"$/g, ''));
+        p.options = splitOutsideQuotes(body, ',').map((raw) => {
+          // value:label, either in quotes when it holds a comma or a colon
+          // Quotes come off only in a pair: 12" keeps its inch mark
+          const [val, label] = splitOutsideQuotes(raw, ':', 2).map((x) => {
+            const t = x.trim();
+            return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t;
+          });
           const num = parseNumber(val);
           const value = p.type === 'number' && num !== undefined ? num : val;
           return { name: label ?? val, value };

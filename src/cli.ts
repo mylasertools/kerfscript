@@ -96,6 +96,8 @@ Options:
                           coloured layers, the marks 0.6 mm high as a raised
                           colour; warns where an object hangs over air.
                           With check: lists those objects
+  --whole                 with --print: each print group stays one object, even
+                          where it needs supports
   --mark-height <mm>      with a 3D file: how far engraving and scoring stand
                           off the face (0.1; 0 leaves them out)
   -D name=value           set a parameter (value is KerfScript: 40, "Oak", true, [1,2])
@@ -188,6 +190,7 @@ function main(argv: string[]) {
   let flat = false;
   let print = false;
   let markHeight: number | undefined;
+  let whole = false;
   const sweeps: Record<string, Value>[][] = [];
   // --drive: every value of the setting marked drive, as a sweep
   let drive = false;
@@ -237,7 +240,8 @@ function main(argv: string[]) {
     else if (a === '--print') {
       print = true;
       markHeight ??= 0.6;
-    } else if (a === '--mark-height') {
+    } else if (a === '--whole') whole = true;
+    else if (a === '--mark-height') {
       markHeight = Number(next());
       if (!(markHeight >= 0)) fail('--mark-height needs a height in mm, 0 or more');
     } else if (a === '--px') {
@@ -319,7 +323,7 @@ function main(argv: string[]) {
   if (cmd === 'check') {
     if (stats) printStats(result);
     if (print)
-      for (const w of supportNotes(result, markHeight))
+      for (const w of supportNotes(result, markHeight, whole))
         process.stdout.write(`${w}
 `);
     for (const p of result.parts)
@@ -382,12 +386,13 @@ function main(argv: string[]) {
       toModel(result, ext.slice(1) as ModelFormat, {
         layout: print ? 'print' : flat ? 'flat' : 'assembled',
         markHeight,
+        ...(whole && { split: false }),
       }),
     );
     process.stderr.write(`Wrote ${target}
 `);
     if (print)
-      for (const w of supportNotes(result, markHeight))
+      for (const w of supportNotes(result, markHeight, whole))
         process.stderr.write(`WARNING: ${w}
 `);
     return;
@@ -829,8 +834,14 @@ function printStats(result: ReturnType<typeof render>) {
 }
 
 // Laid out to 3D print, the objects that hang over air
-function supportNotes(result: Parameters<typeof meshBodies>[0], markHeight?: number): string[] {
-  return overhangs(meshBodies(result, { layout: 'print', markHeight })).map(
+function supportNotes(
+  result: Parameters<typeof meshBodies>[0],
+  markHeight?: number,
+  whole = false,
+): string[] {
+  return overhangs(
+    meshBodies(result, { layout: 'print', markHeight, ...(whole && { split: false }) }),
+  ).map(
     (o) =>
       `To 3D print, "${o.object}" hangs over air: ${o.area} mm² of ${o.parts.join(', ')}, the lowest ${o.height} mm above the bed. It needs supports, or a bridge if it spans a gap.`,
   );

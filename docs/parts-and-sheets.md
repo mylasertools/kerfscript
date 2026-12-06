@@ -54,7 +54,14 @@ part("leg", qty = 4, at = [[0, 0, 0], [80, 0, 0], [0, 40, 0], [80, 40, 0]],
 `box()` from `kerf/box` places its panels itself, so every box assembles.
 Parts without `at` or `rotate` lie flat beside the assembled view, each copy
 in rows to its right, and the render names them in a warning. When placed
-parts run into each other, the render warns which two collide. That is what
+parts run into each other, the render warns which two collide. It also
+warns about a placed part that touches nothing: no other part, no
+`hardware()` and not the ground, which is where the lowest part is. That
+is a piece set at the wrong height, or left behind when what it sat on
+moved. A gap of up to the part's own thickness counts as touching, so
+wheels a washer apart on one axle pass; give a part that is meant to lie
+loose, or is held by hardware you have not drawn, `loose = true`. A
+collision is what
 a finger edge set to `"out"` where it should be `"in"` looks like, or a part
 placed one thickness off. Joints that interlock exactly do not count, and
 neither does an overlap smaller than about a cubic millimetre, the kind of

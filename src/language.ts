@@ -130,6 +130,16 @@ const SPECIAL: Record<string, { value?: string; doc: string }> = {
   $print: {
     doc: 'Print group for the parts made inside, or at the top level for every part in the program: in the print layout (3MF, STL) the touching parts with one print name are one object; `""` for none. Never a setting',
   },
+  $view: {
+    doc: 'At the top level, how a flat picture of the design shows it: `"assembled"` put together, `"apart"` as its parts laid out. Not set, the viewer chooses. Never a setting',
+  },
+  $relief: {
+    value: '0',
+    doc: "Round reliefs this big in the inside corners of every part, slots included: for acrylic, which cracks from a sharp corner. A part's own `relief =` wins",
+  },
+  $front: {
+    doc: 'At the top level, the side of the model its front is on: `"-y"` (as when not set), `"+y"`, `"-x"` or `"+x"`. Pictures and the 3D view look at the model from there. Never a setting',
+  },
   $sheet: { value: '[600, 400]', doc: 'Sheet size for packing' },
   $gap: { value: '3', doc: 'Space between packed parts and around the sheet edge' },
   $layout: {

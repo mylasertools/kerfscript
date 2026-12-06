@@ -123,3 +123,82 @@ test('a comment that only begins with "when" stays a comment', async () => {
   assert.match(size.whenProblem, /not an expression/);
   assert.equal(render(src).warnings.length, 1);
 });
+
+test('$view says how a flat picture shows the design and is never a setting', async () => {
+  const { parameters, render } = await import('../dist/index.js');
+  const src = (v) => `width = 40;\n${v}\npart("a") rect([width, 20]);`;
+  assert.equal(render(src('')).view, undefined);
+  assert.equal('view' in render(src('')), false);
+  assert.equal(render(src('$view = "assembled";')).view, 'assembled');
+  assert.equal(render(src('$view = "apart";')).view, 'apart');
+  assert.equal(render(src('$view = width > 30 ? "apart" : "assembled";')).view, 'apart');
+  assert.equal(render(src('module m() { $view = "apart"; rect(1); }')).view, undefined);
+  const bad = render(src('$view = "exploded";'));
+  assert.equal(bad.view, undefined);
+  assert.ok(bad.warnings.some((w) => w.includes('$view must be "assembled" or "apart"')));
+  assert.equal(render(src('$view = "apart";')).warnings.length, render(src('')).warnings.length);
+  assert.equal(render(src('$view = "apart";')).svg, render(src('')).svg);
+  assert.deepEqual(
+    parameters(src('$view = "apart";')).parameters.map((p) => p.name),
+    ['width'],
+  );
+});
+
+test('$front names the side a model faces, for pictures, and is never a setting', async () => {
+  const { parameters, render, instructionsHtml } = await import('../dist/index.js');
+  const src = (f) => `depth = 30;
+${f}
+part("wall", at = [0, 0, 0], rotate = [90, 0, 0]) rect([60, 40]);
+part("post", at = [0, depth, 0]) rect([8, 8]);`;
+  assert.equal(render(src('')).front, undefined);
+  for (const f of ['-y', '+y', '-x', '+x']) assert.equal(render(src(`$front = "${f}";`)).front, f);
+  const bad = render(src('$front = "north";'));
+  assert.equal(bad.front, undefined);
+  assert.ok(bad.warnings.some((w) => w.includes('$front must be "-y", "+y", "-x" or "+x"')));
+  assert.equal(render(src('$front = "+y";')).svg, render(src('')).svg);
+  assert.deepEqual(
+    parameters(src('$front = "+y";')).parameters.map((p) => p.name),
+    ['depth'],
+  );
+  // The instructions draw the model from its front
+  const page = (f) => instructionsHtml(render(src(f)), 'm');
+  assert.equal(page('$front = "-y";'), page(''));
+  assert.notEqual(page('$front = "+y";'), page(''));
+  assert.notEqual(page('$front = "+x";'), page('$front = "-x";'));
+});
+
+test('an inch mark in a menu label stays part of it', async () => {
+  const { parameters } = await import('../dist/index.js');
+  const { parameters: p } = parameters(
+    'insert = 37; // [28:28 mm, 35:35 mm (1 3/8"), 37:37 mm (1 7/16"), 55:55 mm (2 1/8")]\nw = 12; // [12:12" wide, 6:6" wide]',
+  );
+  assert.deepEqual(
+    p[0].options.map((o) => o.name),
+    ['28 mm', '35 mm (1 3/8")', '37 mm (1 7/16")', '55 mm (2 1/8")'],
+  );
+  assert.deepEqual(
+    p[1].options.map((o) => o.name),
+    ['12" wide', '6" wide'],
+  );
+  // A label that ends in an inch mark keeps it
+  assert.deepEqual(
+    parameters('w = 12; // [12:12", 6:6"]').parameters[0].options.map((o) => o.name),
+    ['12"', '6"'],
+  );
+});
+
+test('a menu label in quotes keeps its commas and colons', async () => {
+  const { parameters } = await import('../dist/index.js');
+  const { parameters: p } = parameters(
+    'c = "a"; // [a:"Red, cream and blue", b:Green, c:"Ratio 1:2"]\nd = 1; // [1:One, 2:Two]',
+  );
+  assert.deepEqual(p[0].options, [
+    { name: 'Red, cream and blue', value: 'a' },
+    { name: 'Green', value: 'b' },
+    { name: 'Ratio 1:2', value: 'c' },
+  ]);
+  assert.deepEqual(p[1].options, [
+    { name: 'One', value: 1 },
+    { name: 'Two', value: 2 },
+  ]);
+});

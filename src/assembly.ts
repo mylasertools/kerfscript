@@ -44,6 +44,8 @@ export interface AssemblyPart {
   print?: string;
   // Its print object lies on this part's back or front face
   printOn?: 'back' | 'front' | 'auto';
+  // Its print object stays whole, even where it needs supports
+  printWhole?: boolean;
   matrix: number[];
   outline: Poly[];
   placed: boolean;
@@ -62,6 +64,8 @@ export interface AssemblyPart {
   glued?: number;
   // Pressed into the part it is glued on, as an inlay: they may overlap
   pressFit?: boolean;
+  // Meant to touch nothing: left out of the check for parts in mid air
+  free?: boolean;
   // What is engraved and scored on it, in its own coordinates, for 3D views
   marks?: Mark[];
   // How it moves when the model is opened: see Move

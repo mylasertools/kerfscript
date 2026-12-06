@@ -7,14 +7,70 @@ use <kerf/tabs>
 // radius `r`: the arc along the middle of the sheet.
 function bend_length(r, angle = 90) = PI * (r + $thickness / 2) * angle / 180;
 
+// How long living_hinge() makes each cut of a hinge `height` tall when not
+// told: two to a line, or one where two would leave the strip between a
+// bridge and the next shorter than a thickness and a half.
+function hinge_cut(height, bridge = 3) =
+  let (two = (height - 3 * bridge) / 2, one = height - 2 * bridge)
+  (two - bridge) / 2 >= 1.5 * $thickness ? two : one >= 2 * bridge ? one : max(2 * bridge, two);
+
+// How far apart the lines of cuts of a pattern are: `spacing`, or twice
+// that for "lattice" and "loop", whose openings are `spacing` wide and
+// leave strips as wide.
+function hinge_pitch(spacing = 1.5, pattern = "straight") =
+  pattern == "lattice" || pattern == "loop" ? 2 * spacing : spacing;
+
+// The angle in degrees a hinge can turn at each line of its cuts. A hinge
+// bends by twisting the strips between its cuts, each over the length
+// between one bridge and the next, so two things stop it. The twist shears
+// the strip, most at the middle of its wider faces: `strain` is how much
+// it stands, about 0.03 for plywood and MDF and half that for cast
+// acrylic. And a twisting strip turns its corners towards its neighbours:
+// `give` is how far they can close up, the cut's own width and what the
+// edges yield, about 0.3 mm in wood and 0.2 in acrylic. An estimate, for
+// choosing sizes to try: cut a hinge_gauge() from your sheet to be sure.
+function hinge_twist(height, spacing = 1.5, bridge = 3, cut = undef, pattern = "straight", strain = 0.03, give = 0.3) =
+  let (
+    t = $thickness,
+    open = pattern == "lattice" || pattern == "loop",
+    w = open ? spacing : max(0.1, spacing - 0.15),
+    gap = open ? give + spacing / 2 : give,
+    link = max(0.01, ((is_undef(cut) ? hinge_cut(height, bridge) : cut) - bridge) / 2),
+    a = max(w, t), b = min(w, t), q = b / a,
+    // A bar a by b twisted: its peak shear strain is this times b times
+    // the twist along each unit of its length
+    stiff = (1 - 0.63 * q + 0.052 * pow(q, 5)) * (3 + 1.8 * q) / 3,
+    by_strain = strain * link / (stiff * b) * 180 / PI,
+    reach = (w + gap) / norm([w, t]),
+    by_gap = reach >= 1 ? 180 : 2 * (atan2(t, w) - acos(reach))
+  )
+  min(by_strain, by_gap);
+
+// The smallest inside radius a living hinge `height` tall bends round, by
+// hinge_twist(): the lines of cuts are hinge_pitch() apart along the
+// middle of the sheet, and each turns no further than that.
+function min_bend_radius(height, spacing = 1.5, bridge = 3, cut = undef, pattern = "straight", strain = 0.03, give = 0.3) =
+  max(0, hinge_pitch(spacing, pattern) * 180 / (PI * hinge_twist(height, spacing, bridge, cut, pattern, strain, give)) - $thickness / 2);
+
+// Warns when a hinge is asked to bend round an inside radius `r` tighter
+// than min_bend_radius() gives for it. `what` says whose hinge it is.
+module hinge_check(what, r, height, spacing = 1.5, bridge = 3, pattern = "straight") {
+  least = min_bend_radius(height, spacing, bridge, pattern = pattern);
+  if (r < least - 0.05)
+    warn(str(what, ": a \"", pattern, "\" hinge ", round(height * 10) / 10, " mm tall with spacing ", spacing, " and bridge ", bridge,
+      " bends round about ", round(least * 10) / 10, " mm inside in ", $thickness, " mm sheet, and this bend is ", round(r * 10) / 10,
+      " mm, so it may crack. Make the bend wider, the spacing smaller or the hinge taller, or cut a hinge_gauge() to try it"));
+}
+
 // A rectangle that bends: a living hinge across its full height at each x
 // in `bends`, centred there and `width` wide. The width defaults to a
-// 90° bend around three thicknesses; `r` rounds the corners.
-module flex_rect(size, bends, width = undef, spacing = 1.5, bridge = 3, r = 0) {
+// 90° bend around three thicknesses; `r` rounds the corners. `pattern` is
+// living_hinge()'s: "straight", "wave", "chevron", "lattice" or "loop".
+module flex_rect(size, bends, width = undef, spacing = 1.5, bridge = 3, r = 0, pattern = "straight") {
   w = is_undef(width) ? bend_length(3 * $thickness) : width;
   rect(size, r = r);
   for (x = bends)
-    translate([x - w / 2, 0]) living_hinge([w, size[1]], spacing = spacing, bridge = bridge);
+    translate([x - w / 2, 0]) living_hinge([w, size[1]], spacing = spacing, bridge = bridge, pattern = pattern);
 }
 
 // Box with rounded corners whose four sides are one strip, bent at the
@@ -23,13 +79,15 @@ module flex_rect(size, bends, width = undef, spacing = 1.5, bridge = 3, r = 0) {
 // `size` is the outside [width, depth, height], lid included, and `r` the
 // outside corner radius, more than two thicknesses. Laid out to 3D print,
 // the strip and bottom are one object, "box", and the lid one of its own.
-module flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge = 3) {
+// `pattern` is living_hinge()'s; a corner too tight for its hinge warns.
+module flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge = 3, pattern = "straight") {
   t = $thickness;
   w = size[0];
   d = size[1];
   h = lid ? size[2] - t : size[2];
   assert(r > 2 * t, "r must be more than two thicknesses");
   assert(w >= 2 * r && d >= 2 * r, "width and depth must be at least 2 * r");
+  hinge_check("flex_box()", r - t, h, spacing, bridge, pattern);
   // Straight runs and the bends at the corners, measured along the strip
   sw = w - 2 * r;
   sd = d - 2 * r;
@@ -42,7 +100,7 @@ module flex_box(size, r = 15, lid = true, clearance = 0.1, spacing = 1.5, bridge
   // The strip stands round the bottom, its outer face out, bending in at
   // each corner; it starts in the middle of the front
   part("side", print = "box", at = [w / 2, t, 0], rotate = orient([1, 0, 0], [0, -1, 0]), bend = [for (c = bends) [c - b / 2, c + b / 2, -90]]) difference() {
-    flex_rect([L, h], bends, width = b, spacing = spacing, bridge = bridge);
+    flex_rect([L, h], bends, width = b, spacing = spacing, bridge = bridge, pattern = pattern);
     // The front run crosses the ends: its slots are cut at both
     for (run = runs, o = [0, L])
       if (run[1] > 0) translate([run[0] + o, 1.5 * t]) slots(run[1], clearance = clearance);
@@ -188,8 +246,9 @@ function strip_merge(list, i = 0, cur = undef, out = []) =
 // coordinates: its edge at z = 0 and its width running down to z =
 // -width. Put it in place() with the plate's at and rotate, set the other
 // plate `width` below, and give both plates slots = [name]: they cut their
-// own slots for the tabs. The 3D view shows the strip bent.
-module flex_strip(path, width, name = "strip", tabs = true, straight = 10, r = undef, spacing = 1.5, bridge = 3, narrow = false) {
+// own slots for the tabs. The 3D view shows the strip bent. `pattern` is
+// living_hinge()'s; a curve too tight for its hinge warns.
+module flex_strip(path, width, name = "strip", tabs = true, straight = 10, r = undef, spacing = 1.5, bridge = 3, narrow = false, pattern = "straight") {
   t = $thickness;
   L = path_length(strip_path(path, straight, r));
   bends = strip_bends(path, straight, r);
@@ -198,11 +257,15 @@ module flex_strip(path, width, name = "strip", tabs = true, straight = 10, r = u
   h0 = heading_at(path, 0);
   p0 = path[0] - t / 2 * [-sin(h0), cos(h0)];
   runs = [for (k = [0:len(spans)]) [k == 0 ? 0 : spans[k - 1][1], k == len(spans) ? L : spans[k][0]]];
+  // The tightest of its bends, by the radius inside the sheet. A bend
+  // shorter than a line of cuts is the end of one a seam cut through
+  radii = [for (b = bends) if (abs(b[2]) > 0.01 && b[1] - b[0] >= hinge_pitch(spacing, pattern)) (b[1] - b[0]) * 180 / (PI * abs(b[2])) - t / 2];
+  if (!narrow && len(radii) > 0) hinge_check(str("flex_strip() \"", name, "\""), min(radii), width, spacing, bridge, pattern);
   part(name, at = [p0[0], p0[1], 0], rotate = orient([cos(h0), sin(h0), 0], [-sin(h0), cos(h0), 0]), bend = [for (b = bends) [b[0], b[1], b[2]]]) {
     rect([L, width]);
     for (b = spans) translate([b[0], 0])
       if (narrow) narrow_hinge([b[1] - b[0], width], spacing, bridge);
-    else living_hinge([b[1] - b[0], width], spacing = spacing, bridge = bridge);
+    else living_hinge([b[1] - b[0], width], spacing = spacing, bridge = bridge, pattern = pattern);
     if (tabs)
       for (run = runs) if (run[1] - run[0] > 16)
         let (len_ = run[1] - run[0] - 6, w = min(20, len_ / 3), n = max(1, round(len_ / 50)))
@@ -269,7 +332,7 @@ function wall_pieces(outline, max_length = 400, join = undef, straight = 10, r =
 // " strip 1", " strip 2" and so on for a strip in pieces. It stands
 // upright as placed by `at` and `rotate`: the outline is seen from the
 // front, the back plate behind it.
-module wall(outline, depth, name = "wall", join = undef, max_length = 400, rim = undef, seam = 0.3, tabs = true, straight = 10, r = undef, spacing = 1.5, bridge = 3, narrow = false, at = [0, 0, 0], rotate = [90, 0, 0]) {
+module wall(outline, depth, name = "wall", join = undef, max_length = 400, rim = undef, seam = 0.3, tabs = true, straight = 10, r = undef, spacing = 1.5, bridge = 3, narrow = false, pattern = "straight", at = [0, 0, 0], rotate = [90, 0, 0]) {
   t = $thickness;
   grow = is_undef(rim) ? t / 2 + 3 : rim;
   path = wall_path(strip_loop(outline, straight, r), join);
@@ -296,6 +359,6 @@ module wall(outline, depth, name = "wall", join = undef, max_length = 400, rim =
       else offset(delta = grow) polygon(outline);
     }
     for (k = [0:n - 1])
-      flex_strip(pieces[k], depth, name = names[k], tabs = tabs, straight = straight, r = r, spacing = spacing, bridge = bridge, narrow = narrow);
+      flex_strip(pieces[k], depth, name = names[k], tabs = tabs, straight = straight, r = r, spacing = spacing, bridge = bridge, narrow = narrow, pattern = pattern);
   }
 }

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 MyLaserTools. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-MyLaserTools-Commercial
 
-import { HIDDEN, HINGE, linesOn } from './geometry.js';
+import { cornerReliefs, HIDDEN, HINGE, linesOn, type Poly } from './geometry.js';
 import { joinLines } from './plot.js';
 import {
   bendRuns,
@@ -156,7 +156,17 @@ export interface RenderResult {
   // The stages of opening the model, from hinge() and slide(), in order:
   // a numbered stage by its number, a named one by its name
   stages: string[];
+  // $view at the top level: how a flat picture of the design shows it,
+  // put together or as its parts laid apart. Not set, the viewer chooses
+  view?: 'assembled' | 'apart';
+  // $front at the top level: the side of the model its front is on, for
+  // pictures and the 3D view to look at it from. Not set, it is "-y"
+  front?: Front;
 }
+
+/** The sides a model's front can be on */
+export type Front = '-y' | '+y' | '-x' | '+x';
+const FRONTS: readonly Front[] = ['-y', '+y', '-x', '+x'];
 
 const perimeter = (p: [number, number][], closed: boolean) => {
   let s = 0;
@@ -334,6 +344,15 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
   rideFirst(parts, mode, warnings);
   cutSlots(parts, mode, warnings, res.hardware);
   cutHalvings(parts, mode, warnings);
+  // Reliefs in the inside corners, the slots' too
+  for (const p of parts) {
+    if (!p.relief) continue;
+    const material = union(
+      [...p.layers].filter(([k]) => mode(k) === 'cut').flatMap(([, l]) => l.regions),
+    );
+    const reliefs = cornerReliefs(material, p.relief);
+    if (reliefs.length) p.layers = holed(p.layers, reliefs);
+  }
 
   const infos: PartInfo[] = [];
   const analysis: RenderAnalysis | undefined = options.analysis
@@ -488,6 +507,22 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
       if (joinAll && lines.length > 1 && mode(k) !== 'guide') lines = joinLines(lines);
       if (regions.length || lines.length) layers.set(k, { regions, lines });
     }
+    // Paint goes on in the order the part first uses its layers, so a later
+    // layer covers an earlier one on the same face, as paint does. Two
+    // colours on one spot would both show, flickering or dark.
+    const covered = new Map<string, Poly[]>();
+    for (let i = painted.length - 1; i >= 0; i--) {
+      const m = painted[i];
+      const over = covered.get(m.side) ?? [];
+      const own = m.regions;
+      if (over.length) {
+        m.regions = difference(own, over);
+        m.lines = clipLines(m.lines, over, 'outside');
+      }
+      if (own.length) covered.set(m.side, over.length ? union([...over, ...own]) : own);
+    }
+    for (let i = painted.length - 1; i >= 0; i--)
+      if (!painted[i].regions.length && !painted[i].lines.length) painted.splice(i, 1);
     hidden.push(...hiddenFills(p.name, layers, defs));
     if (material.length) {
       // Paint under engraving and scoring, for 3D views
@@ -529,6 +564,7 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
         ...(p.paint && { paint: p.paint }),
         ...(p.print && { print: p.print }),
         ...(p.printOn && { printOn: p.printOn }),
+        ...(p.printWhole && { printWhole: true }),
         outline: slit,
         ...(marks.length && { marks }),
       };
@@ -553,6 +589,7 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
             ...(p.moves && { moves: p.moves }),
             ...(p.stack && { stack: p.stack }),
             ...(p.pressFit && { pressFit: true }),
+            ...(p.free && { free: true }),
           };
           placedAt.set(p, [...(placedAt.get(p) ?? []), assembly.length]);
           assembly.push(part);
@@ -748,6 +785,14 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
       res.stages,
     ),
   );
+  // A part that touches nothing hangs in mid air
+  {
+    const names = floating(solids, (q) => pieceOf.get(q) ?? q, res.hardware);
+    if (names.length)
+      warnings.push(
+        `${names.length === 1 ? 'Part' : 'Parts'} ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''} ${names.length === 1 ? 'touches' : 'touch'} nothing in the assembly: no other part, no hardware, and not the ground the model stands on. Check ${names.length === 1 ? 'its' : 'their'} \`at\`, or give ${names.length === 1 ? 'it' : 'them'} \`loose = true\` if ${names.length === 1 ? 'it is' : 'they are'} meant to lie loose.`,
+      );
+  }
   // $stands = true: a model meant to stand tips over if its weight is not
   // over what it stands on
   if (g('$stands') === true) {
@@ -1063,6 +1108,14 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
   );
   const svg = single ? single.svg : toSvg(stacked, width, height, layerList);
   const paths = single ? single.paths : layerPaths(stacked, layerList);
+  const fileView = g('$view');
+  const view = fileView === 'assembled' || fileView === 'apart' ? fileView : undefined;
+  if (fileView !== undefined && !view)
+    warnings.push('$view must be "assembled" or "apart"; it is left for the viewer to choose.');
+  const fileFront = g('$front');
+  const front = FRONTS.find((f) => f === fileFront);
+  if (fileFront !== undefined && !front)
+    warnings.push('$front must be "-y", "+y", "-x" or "+x"; the front is taken to be "-y".');
 
   return {
     sheets,
@@ -1081,6 +1134,8 @@ export function render(source: string, options: RenderOptions = {}): RenderResul
     lights: res.lights,
     steps: res.steps,
     stages: res.stages,
+    ...(view && { view }),
+    ...(front && { front }),
   };
 }
 
@@ -2338,6 +2393,54 @@ function glueMoves(assembly: AssemblyPart[]): void {
     if (moves.length) p.moves = moves;
     else delete p.moves;
   });
+}
+
+// The placed parts that touch nothing: no other part, no hardware, and
+// not the ground, which is where the lowest of them is. By their boxes,
+// and a gap of up to the part's own thickness (1 mm at least) counts as
+// touching: wheels and arms on one axle run a washer apart, and a part
+// kept clear of its neighbour is not in mid air. It finds a piece set at
+// the wrong height or left behind when its host moved.
+type Box3 = ReturnType<typeof worldBox>;
+function floating(
+  solids: AssemblyPart[],
+  partOf: (piece: AssemblyPart) => AssemblyPart,
+  hardware: HardwareItem[],
+): string[] {
+  const placed = solids.filter((q) => partOf(q).placed && q.outline.length);
+  const parts = new Set(placed.map(partOf));
+  if (parts.size < 2) return [];
+  const boxes = placed.map(worldBox);
+  const rods = hardware.map((h): Box3 => {
+    const r = (Array.isArray(h.size) ? Math.max(...h.size) : h.size) / 2;
+    return [
+      [0, 1, 2].map((k) => Math.min(h.from[k], h.to[k]) - r) as Box3[0],
+      [0, 1, 2].map((k) => Math.max(h.from[k], h.to[k]) + r) as Box3[0],
+    ];
+  });
+  const ground = Math.min(...boxes.map((b) => b[0][2]), ...rods.map((b) => b[0][2]));
+  const meet = (a: Box3, b: Box3, near: number) =>
+    [0, 1, 2].every((k) => a[0][k] <= b[1][k] + near && b[0][k] <= a[1][k] + near);
+  const held = new Set<AssemblyPart>();
+  placed.forEach((q, i) => {
+    const p = partOf(q);
+    if (held.has(p)) return;
+    const near = Math.max(1, p.thickness) + 0.01;
+    if (
+      p.free ||
+      boxes[i][0][2] <= ground + near ||
+      rods.some((b) => meet(boxes[i], b, near)) ||
+      placed.some((o, j) => partOf(o) !== p && meet(boxes[i], boxes[j], near))
+    )
+      held.add(p);
+  });
+  const names: string[] = [];
+  for (const p of parts)
+    if (!held.has(p)) {
+      const name = `"${p.name}"${p.copy > 1 ? ` (copy ${p.copy})` : ''}`;
+      if (!names.includes(name)) names.push(name);
+    }
+  return names;
 }
 
 // Follow the model as it opens, a little at a time, and find the parts that

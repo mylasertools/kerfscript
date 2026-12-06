@@ -364,7 +364,7 @@ if (output == "all" || output == "box") {
     part("Lid locator", qty = 2, at = [[10, -box_front, box_h], [10, box_back - 8, box_h]]) rect([box_w - 20, 8]);
   }
 }
-if (output == "all" || output == "coupon") part("Fit test", at = [0, -box_front - t - 70, 0]) coupon();
+if (output == "all" || output == "coupon") part("Fit test", at = [0, -box_front - t - 70, 0], loose = true) coupon();
 
 echo(str("Tally: ", n, " drums, counts to ", pow(10, n) - 1, "; pinion shaft ", a, " mm behind the drum shaft; box ", box_w + 2 * t, " x ", box_d + 2 * t, " x ", box_h + 2 * t, " mm; drum shaft ", 8 * n * t + 9 * t + 0.5, " mm long, pinion shaft ", box_w + 2 * t, " mm"));
 

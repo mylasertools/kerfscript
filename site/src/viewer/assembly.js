@@ -342,6 +342,17 @@ export function createAssemblyView(el, options = {}) {
   // The stages of opening it, from hinge(stage) and slide(stage)
   let stages = [];
   let front = false;
+  // Which way the camera looks round the model, in radians: from the side
+  // the program's $front names
+  let facing = 0;
+  const FACING = { '-y': 0, '+y': Math.PI, '-x': -Math.PI / 2, '+x': Math.PI / 2 };
+  // A direction from the model's centre turned to face its front
+  const turned = (x, y, z) =>
+    new Vector3(
+      x * Math.cos(facing) - y * Math.sin(facing),
+      x * Math.sin(facing) + y * Math.cos(facing),
+      z,
+    );
 
   function draw() {
     renderer.render(scene, camera);
@@ -366,18 +377,23 @@ export function createAssemblyView(el, options = {}) {
     const r = Math.max(size.length() / 2, 1);
     if (front) {
       const aspect = persp.aspect;
-      const half = Math.max(size.z / 2, size.x / 2 / aspect) * 1.15;
+      const across = Math.abs(Math.sin(facing)) > 0.5 ? size.y : size.x;
+      const half = Math.max(size.z / 2, across / 2 / aspect) * 1.15;
       Object.assign(ortho, {
         left: -half * aspect,
         right: half * aspect,
         top: half,
         bottom: -half,
       });
-      ortho.position.set(c.x, c.y - r * 4, c.z);
+      ortho.position.copy(c).add(turned(0, -r * 4, 0));
       ortho.updateProjectionMatrix();
     } else {
       const d = r / Math.sin((persp.fov * Math.PI) / 360);
-      persp.position.copy(c).add(new Vector3(0.55, -1, 0.65).normalize().multiplyScalar(d * 1.05));
+      persp.position.copy(c).add(
+        turned(0.55, -1, 0.65)
+          .normalize()
+          .multiplyScalar(d * 1.05),
+      );
       persp.near = d / 100;
       persp.far = d * 20;
       persp.updateProjectionMatrix();
@@ -405,6 +421,7 @@ export function createAssemblyView(el, options = {}) {
   let shown = null;
   btn('print').hidden = !options.print;
   function showPrint(result) {
+    facing = 0;
     steps = [];
     stages = [];
     let bodies = [];
@@ -462,6 +479,7 @@ export function createAssemblyView(el, options = {}) {
     clear();
     shown = result;
     if (printing) return showPrint(result);
+    facing = FACING[result.front] ?? 0;
     const parts = (result.assembly ?? []).filter((p) => p.placed !== false);
     steps = result.steps ?? [];
     stages = result.stages ?? [];

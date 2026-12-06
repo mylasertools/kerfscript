@@ -143,7 +143,9 @@ A library's own `use <path>` and `include <path>` look next to that
 library first, then where the main program's would: `lib/props.kerf`
 saying `use <finish.kerf>` finds `lib/finish.kerf`.
 When two libraries define a module or function of the same name, the one
-used later replaces the earlier, with a warning naming both.
+used later replaces the earlier, with a warning naming both. A module or
+function you define yourself wins over a library's of the same name,
+wherever your `use` line is; the library goes on using its own.
 
 ### Lengths in real units
 
@@ -211,8 +213,12 @@ module hang_hole(d = 5) {
 | `$label_parts`    | `false`       | engrave each part's number on its back face, as in the parts list and steps                            |
 | `$join_lines`     | `false`       | join lines that meet end to end and order them nearest first, for less travel                          |
 | `$min_width`      | `1.5`         | warn where a part's material is narrower than this; `0` turns it off                                   |
+| `$relief`         | `0`           | round reliefs this big in every part's inside corners, slots too; a part's `relief =` wins             |
 | `$knob`           | `12`          | the size of the jigsaw knobs joining the pieces of a split part                                        |
+| `$view`           |               | at the top level: a flat picture shows the design `"assembled"` or `"apart"`; never a setting          |
+| `$front`          |               | at the top level: the side the front is on, `"-y"`, `"+y"`, `"-x"` or `"+x"`; never a setting          |
 | `$stands`         | `false`       | `true` for a model meant to stand: it warns if its weight's centre is not over what it stands on       |
+| `$paint`          | `true`        | `false` leaves everything unpainted: `paint =` on parts and paint layers draw nothing                  |
 | `$density`        | `0.6`         | the parts' density in g/cm³ for that check, plywood's by default                                       |
 | `$knob_clearance` | `0.15`        | the room between a knob and its socket                                                                 |
 | `$bounds`         |               | set by `measure()` for the children after the one it measures                                          |
@@ -238,7 +244,10 @@ layer("pocket", mode = "fill", color = "#00aa00") ...
 Use `layer(name, mode, color)` to define a custom layer. Its mode is
 `"cut"`, `"line"`, `"fill"`, `"guide"` or `"paint"`; a paint layer is
 never cut or engraved, only shown in 3D views and the print layout. Its
-colour is a hex colour or a name, as `"red"`.
+colour is a hex colour or a name, as `"red"`. Paint goes on in the order
+a part first uses its paint layers, so a later one covers an earlier one
+where they overlap. `layer(name, side = "both")` paints the same area on
+both faces, for a flag or a sign seen from either side.
 
 Marks can go on a part's **back face** too: `engrave(side = "back")`,
 `score(side = "back")` or `layer(name, side = "back")`. Draw them where
@@ -291,7 +300,8 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
   takes one placement or a list with one per copy. `qty = 0` makes nothing,
   so `part(qty = len(list), at = list)` needs no guard for an empty list.
   `render()` returns the placed parts as `assembly` and warns when two of
-  them collide.
+  them collide, or when one touches nothing: no other part, no hardware
+  and not the ground the model stands on.
   `rotate = orient(x, z)` turns the part's own x and z axes onto two
   directions; `euler(rotation(a) * rotation(b))` turns by `b`, then by `a`.
 - More about a part, all named:
@@ -330,6 +340,9 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     hardware.
   - `on = "name"`: the part is glued to that bent part, and moves with the
     run of it under its centre.
+  - `loose = true`: the part is meant to touch nothing, as a ball or a
+    piece that lies loose, so it is left out of the check for parts in mid
+    air.
   - `press_fit = true` with `glue`: the part is pressed into the one it is
     glued to, as an inlay, so the two overlap on purpose and are not
     checked against each other.
@@ -345,7 +358,9 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     the face away from the rest of it, so the cup stands on its bottom
     however the box is placed; if that would hang over air, it lies on a
     face of one of its biggest parts that needs clearly less support. A
-    part glued on another prints with it unless it has a print name of
+    group that needs support whichever way it lies prints as a few
+    objects that do not, each named after the group and its biggest
+    part. A part glued on another prints with it unless it has a print name of
     its own. `print = "each"` prints every copy of the part as an object
     of its own, joined only with the same copy of other parts with
     `print = "each"` that touch it: copy 3 of a chess piece's base with
@@ -354,11 +369,18 @@ material(thickness = 4, kerf = 0.12, name = "birch") {
     every part made inside them; at the top level of a program `$print`
     names every part in it, wherever the line is, and is never a
     setting. A glued part still goes with its host.
+  - `relief = 0.3`: a round relief in every inside corner of the part,
+    the corners of its slots and finger joints included, so square tabs
+    seat and acrylic does not crack from a sharp corner. `$relief` sets
+    it for every part.
   - `print_on = true`: laid out to 3D print, the object this part is in
     lies on it, on its face away from the rest, as a shelf unit on its
     back panel or a stool upside down on its seat. `"back"` or
     `"front"` names the face. A stack of parallel layers lies on its
     bigger end.
+  - `print_whole = true`: laid out to 3D print, the object this part is
+    in stays one object even where it needs supports. Without it, an
+    object that would hang over air is shared out into a few that do not.
   - `slots = ["name", ...]`: where the named parts' material passes through
     this part in the assembly, slots are cut through it the shape of their
     cross-section, at any angle, `clearance = 0.1` wider. Draw tabs on one
@@ -503,7 +525,8 @@ playground, the command line and `kerfscript.wasm` have `Atkinson`
 | `join_islands(width = 1)`                              | joins every separate piece of the material to the nearest other piece with a strip `width` wide, until it is one piece                  |
 | `largest(n = 1)`                                       | keeps the `n` biggest connected pieces of the material, dropping crumbs; marks stay as drawn                                            |
 | `close(r = 0.5, sharp = false)`                        | closes gaps and notches narrower than `2 r`, keeping the outline; it rounds inside corners to `r` unless `sharp = true`                 |
-| `pattern(spacing, stagger = 0)`                        | repeats its first child over the area of the others, clipped at the edge                                                                |
+| `corner_relief(r = 0.5, angle = 75)`                   | a round relief in each inside corner turning by `angle`° or more, for a square corner to seat; curves get none                          |
+| `pattern(spacing, stagger = 0, whole = false)`         | repeats its first child over the area of the others, clipped at the edge; `whole = true` leaves out the copies the edge would clip      |
 | `hatch(angle = 45, pitch = 5, width)`                  | parallel lines across the children's area, or stripes `width` wide                                                                      |
 | `flow(field, spacing = 2, step, min_length, seed = 1)` | evenly spaced lines following `field(p)` (degrees, a vector, or `undef` to stop) across the children's area; see [Plotting](#plotting)  |
 | `contours(field, levels = 10, interval, cell = 1)`     | lines where `field(p)` crosses each level across the children's area: `levels` evenly spaced ones or a list, or every `interval`        |
@@ -526,21 +549,22 @@ then empties an intersection.
 
 ### Joinery
 
-| Module                                               | Notes                                                                                                                                                                                                                                                                                                                                                   |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `finger_rect(size, edges, finger)`                   | rectangle with finger joints. `edges` is one value or `[bottom, right, top, left]`, each `"out"`, `"in"` or `"flat"`. An `"out"` edge keeps its corners, an `"in"` edge notches them; join an `"out"` edge to an `"in"` edge of the same length. Notch depth is `$thickness`; `finger` defaults to `max(3 * $thickness, 6)` and the count is always odd |
-| `finger_holes(length, edge = "out", finger)`         | row of slots along x, centred on y = 0, that an `edge` finger edge of the same length plugs into (for shelves and dividers)                                                                                                                                                                                                                             |
-| `tslot(d = 3, length = 12, nut = [w, h], nut_at)`    | T-slot for a screw and nut, opening at y = 0 and running up; subtract it from a panel edge                                                                                                                                                                                                                                                              |
-| `living_hinge(size, spacing = 1.5, bridge = 3, cut)` | straight-line flex pattern as cut lines filling `[w, h]`                                                                                                                                                                                                                                                                                                |
+| Module                                                                     | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `finger_rect(size, edges, finger)`                                         | rectangle with finger joints. `edges` is one value or `[bottom, right, top, left]`, each `"out"`, `"in"` or `"flat"`. An `"out"` edge keeps its corners, an `"in"` edge notches them; join an `"out"` edge to an `"in"` edge of the same length. Notch depth is `$thickness`; `finger` defaults to `max(3 * $thickness, 6)` and the count is always odd                                                                                         |
+| `finger_holes(length, edge = "out", finger)`                               | row of slots along x, centred on y = 0, that an `edge` finger edge of the same length plugs into (for shelves and dividers)                                                                                                                                                                                                                                                                                                                     |
+| `tslot(d = 3, length = 12, nut = [w, h], nut_at)`                          | T-slot for a screw and nut, opening at y = 0 and running up; subtract it from a panel edge                                                                                                                                                                                                                                                                                                                                                      |
+| `living_hinge(size, spacing = 1.5, bridge = 3, cut, pattern = "straight")` | flex pattern of cuts filling `[w, h]`, which bends about a line along its height: lines of cuts `spacing` apart, each cut `cut` long with `bridge` uncut between them. `cut` defaults to two cuts to a line, or one where the hinge is short. `pattern` is `"straight"`, `"wave"`, `"chevron"`, `"lattice"` (each cut opened into a diamond) or `"loop"` (two rounded loops); the last two cut openings `spacing` wide and leave strips as wide |
 
 ### Other
 
-| Module                       | Effect                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `echo(...)`                  | Report values without creating geometry                                                                          |
-| `assert(condition, message)` | Stop with `message` when `condition` is false                                                                    |
-| `children(index)`            | Render a child passed to the current module; omit `index` to render all children                                 |
-| `call(name, ...)`            | Call the module named by the string `name` with the other arguments and the children: `call(entry.draw, 40, 30)` |
+| Module                       | Effect                                                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `echo(...)`                  | Report values without creating geometry                                                                                               |
+| `warn(...)`                  | Add a warning of your own to the ones the renderer gives, written as `echo()` writes: `if (r < 5) warn("r is small for this sheet");` |
+| `assert(condition, message)` | Stop with `message` when `condition` is false                                                                                         |
+| `children(index)`            | Render a child passed to the current module; omit `index` to render all children                                                      |
+| `call(name, ...)`            | Call the module named by the string `name` with the other arguments and the children: `call(entry.draw, 40, 30)`                      |
 
 ### Plotting
 
@@ -667,6 +691,11 @@ A path is a list of `[x, y]` points.
 
 ### Random values
 
+`voronoi(points, box)` returns the cell of each point, a list of
+polygons: the part of `box`, `[x0, y0, x1, y1]`, that is nearer that point
+than any other. Draw one with `polygon()`:
+`for (c = voronoi(pts, [0, 0, 100, 60])) offset(delta = -1) polygon(c);`
+
 `rands(min, max, count, seed = 1)` returns a list of numbers between the
 bounds. The same seed gives the same sequence.
 
@@ -741,16 +770,18 @@ module and its parameters. Libraries others publish are installed with
 `kerf add` and loaded by their name, as `use <feet/feet>`; see
 [Shared libraries](docs/shared-libraries.md).
 
-| Library            | Modules and functions                                                       |
-| ------------------ | --------------------------------------------------------------------------- |
-| `kerf/box`         | `box([w, d, h], lid = false, finger)`, `divider([w, h], finger)`            |
-| `kerf/tabs`        | `tabs()`, `slots()`, `tab_rect()`, `tab_positions()`: tab and slot joints   |
-| `kerf/hinge`       | `flex_rect()`, `flex_box()`, `flex_panel()`, `bend_length()`: living hinges |
-| `kerf/dividers`    | `grid_dividers()`, `slotted_divider()`: egg-crate dividers                  |
-| `kerf/hanging`     | `keyhole()`, `keyholes()`, `hanging_hole()`, `hanging_loop()`               |
-| `kerf/enclosure`   | `enclosure()`, `enclosure_cutouts()`, `vents()`: boxes with a screwed lid   |
-| `kerf/calibration` | `kerf_gauge()`, `slot_gauge()`, `joint_test()`: test pieces                 |
-| `kerf/joints`      | `halved_pair()`: two profiles halved into each other                        |
+| Library            | Modules and functions                                                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kerf/box`         | `box([w, d, h], lid, bottom, skirt, handles)` with lift, slide, pivot and telescope lids, `handle_slot()`, `finger_pull()`, `divider([w, h], finger)` |
+| `kerf/tabs`        | `tabs()`, `slots()`, `tab_rect()`, `tab_positions()`: tab and slot joints                                                                             |
+| `kerf/hinge`       | `flex_rect()`, `flex_box()`, `flex_panel()`, `bend_length()`, `min_bend_radius()`: living hinges                                                      |
+| `kerf/dividers`    | `grid_dividers()`, `slotted_divider()`: egg-crate dividers                                                                                            |
+| `kerf/hanging`     | `keyhole()`, `keyholes()`, `hanging_hole()`, `hanging_loop()`                                                                                         |
+| `kerf/enclosure`   | `enclosure()`, `enclosure_cutouts()`, `vents()`: boxes with a screwed lid                                                                             |
+| `kerf/calibration` | `kerf_gauge()`, `slot_gauge()`, `joint_test()`, `hinge_gauge()`: test pieces                                                                          |
+| `kerf/patterns`    | `pattern_fill()`, `pattern_cells()`: openwork and textures that fill an area                                                                          |
+| `kerf/layout`      | `around(n, r)`: parts set out round a circle, facing out                                                                                              |
+| `kerf/joints`      | `halved_pair()`: two profiles halved into each other                                                                                                  |
 
 `box()` makes the six (or five) panels of a finger-jointed box as parts
 `bottom`, `lid`, `front`, `back`, `left`, `right`, from the outer size.

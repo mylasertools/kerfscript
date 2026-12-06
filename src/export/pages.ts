@@ -10,6 +10,7 @@ import { deflateSync } from 'node:zlib';
 import { HARDWARE_COLORS, HARDWARE_KINDS } from '../hardware.js';
 import {
   DONE,
+  facingFront,
   hardwareFaces,
   NEW,
   partFaces,
@@ -90,7 +91,7 @@ export function instructionPages(r: RenderResult, title: string, fonts: FontBook
   };
   const numberOf = new Map<string, number>();
   r.parts.forEach((p, i) => numberOf.set(p.name, p.label ?? i + 1));
-  const parts = r.assembly.filter((a) => a.placed);
+  const { parts, hardware: turned } = facingFront(r);
   const steps = r.steps.length ? r.steps : ['Put the parts together'];
   const stepOf = (n: number | undefined) => (r.steps.length ? (n ?? 0) : 1);
   const hwColor = (kind: string) =>
@@ -131,7 +132,7 @@ export function instructionPages(r: RenderResult, title: string, fonts: FontBook
         ),
       );
     }
-    for (const h of r.hardware) {
+    for (const h of turned) {
       const s = r.steps.length ? h.step : 1;
       if (s <= k)
         faces.push(...hardwareFaces(h, s === k ? hwColor(h.kind) : shade(hwColor(h.kind), 0.8)));
