@@ -195,6 +195,23 @@ A hook that goes in through its slot and then drops, as on a pegboard,
 needs a slot taller than its tab: `slot_extra = [0, 6]` sweeps each slot
 6 mm further along the receiving part's own y.
 
+A laser cuts a square inside corner slightly round, so a square tab can
+stop short of the bottom of its slot, and acrylic can crack from a sharp
+corner. `relief = 0.3` on a part cuts a round relief of that radius in
+every inside corner, those of its slots and finger joints included;
+`$relief = 0.3` does it for every part, and `corner_relief(r)` does it to
+any shape. Only corners that turn by 75 degrees or more get one: square
+corners, not those of a hexagon.
+
+```kerf
+$relief = 0.3;
+part("shelf", at = [0, 0, 0], slots = ["back"]) rect([100, 60]);
+part("back", at = [0, 55, 3], rotate = [75, 0, 0]) {
+  rect([100, 60]);
+  for (x = [20, 70]) translate([x, -6]) rect([10, 6.01]);
+}
+```
+
 ### Halving joints
 
 Two plates that cross, as the dividers of an egg crate or the ribs and
