@@ -539,3 +539,40 @@ part("rail", at = [10, 20, -5], rotate = [90, 0, 0]) rect([40, 15]);`).sheets[0]
     /relief\(\) needs r above 0/,
   );
 });
+
+test('corner relief takes square corners at any turn, not a hexagon, and angles past 90', () => {
+  const corners = (src) => (render(src).sheets[0].svg.match(/[ML]/g) ?? []).length;
+  const hole = (fn, turn, opt = ', relief = 0.5') =>
+    corners(
+      `part("a"${opt}) difference() { square(40, center = true); rotate(${turn}) circle(10, $fn = ${fn}); }`,
+    );
+  for (const turn of [0, 17, 30, 45]) {
+    assert.equal(hole(6, turn), hole(6, turn, ''), `hexagon at ${turn}`);
+    assert.ok(hole(4, turn) >= hole(4, turn, '') + 4 * 15, `square at ${turn}`);
+  }
+  // A twelve-sided hole turns 30 degrees at each corner
+  const twelve = (angle) =>
+    corners(
+      `part("a") corner_relief(0.5, angle = ${angle}) difference() { square(40, center = true); circle(10, $fn = 12); }`,
+    );
+  const none = corners(
+    'part("a") difference() { square(40, center = true); circle(10, $fn = 12); }',
+  );
+  assert.ok(twelve(30) > none);
+  for (const angle of [80, 120, 150, 170]) assert.equal(twelve(angle), none, `angle ${angle}`);
+});
+
+test('a wave hinge pays for its points, and warn() in a loop stays quick', () => {
+  assert.throws(
+    () =>
+      render(
+        'part("a") { square(1000); living_hinge([1000, 1000], spacing = 0.2, pattern = "wave"); }',
+      ),
+    /more than 2000000 points/,
+  );
+  const started = Date.now();
+  const r = render('for (i = [0:20000]) warn(str("w", i)); part("a") square(10);');
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(r.warnings.length, 201);
+  assert.match(r.warnings[200], /warn\(\) gave more than 200 warnings; the rest are left out/);
+});

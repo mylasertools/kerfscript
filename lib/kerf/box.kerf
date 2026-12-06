@@ -65,7 +65,9 @@ module box(size, lid = false, finger = undef, name = "", bottom = "flush", raise
   axis_y = d - t - gap - back;
   // The underside of a lid that lies between the walls
   under = kind == "slide" ? h - rail - t : kind == "pivot" ? h - sunk - t : h;
-  assert(under > floor_ + t, "the box is too low for this lid");
+  // A lid between the walls needs room under it; any other only an inside
+  assert(kind == "slide" || kind == "pivot" ? under > floor_ + t : under > floor_,
+    kind == "slide" || kind == "pivot" ? "the box is too low for this lid" : "the box is too low for its bottom");
   hand = is_list(handles) ? handles : [min(80, d / 2), max(12, min(25, h / 4))];
   hand_z = floor_ + (under - floor_) * 0.62;
   assert(handles == false || hand[0] < d - 6 * t && hand_z + hand[1] / 2 < under - t && hand_z - hand[1] / 2 > floor_ + t,

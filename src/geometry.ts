@@ -629,15 +629,18 @@ export function area(p: Poly): number {
 
 /** Round reliefs for the inside corners of `material` (rings as union()
  * gives them, the material on the left of each): a circle of radius `r`
- * through each corner that turns by `turn` degrees or more, its centre on
+ * through each corner that turns by `turn` degrees or more (75: square
+ * corners, not those of a hexagon or a pentagon), its centre on
  * the bisector into the material, so a square corner pushed into it seats
  * and a brittle sheet does not crack from the corner. Curves, made of many
  * small turns, get none. */
-export function cornerReliefs(material: Poly[], r: number, turn = 60): Poly[] {
+export function cornerReliefs(material: Poly[], r: number, turn = 75): Poly[] {
   if (!(r > 0)) return [];
   const out: Poly[] = [];
   const sides = 16;
-  const least = Math.sin((turn * Math.PI) / 180);
+  // A hair under the angle given, so a corner of exactly that angle gets
+  // one whichever way the part is turned
+  const least = turn - 1e-6;
   for (const ring of material) {
     const n = ring.length;
     if (n < 3) continue;
@@ -656,11 +659,11 @@ export function cornerReliefs(material: Poly[], r: number, turn = 60): Poly[] {
       ay /= la;
       bx /= lb;
       by /= lb;
-      // A right turn, the material on the left: an inside corner. Its turn
-      // from the sine, or past 90 degrees from the cosine
+      // A right turn, the material on the left: an inside corner, turning
+      // by that many degrees
       const cross = ax * by - ay * bx;
       const dot = ax * bx + ay * by;
-      if (!(cross < 0) || (-cross < least && dot > 0)) continue;
+      if (!(cross < 0) || (Math.atan2(-cross, dot) * 180) / Math.PI < least) continue;
       let ux = ax - bx,
         uy = ay - by;
       const lu = Math.hypot(ux, uy);

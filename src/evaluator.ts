@@ -45,6 +45,7 @@ import {
   HINGE_PATTERNS,
   hingeCut,
   hingePitch,
+  hingeWaves,
   livingHinge,
   tslot,
   type Edge,
@@ -124,6 +125,9 @@ function crossesBox(a: Pt, b: Pt, box: number[]): boolean {
   }
   return t0 < t1;
 }
+
+// The most warnings a program adds with warn()
+const MAX_OWN_WARNINGS = 200;
 
 export interface LayerDef {
   name: string;
@@ -869,9 +873,16 @@ export class Evaluator {
     );
   }
 
+  // The warnings given so far, to give each once
+  private readonly warned = new Set<string>();
+  // How many warnings the program has added with warn()
+  private ownWarnings = 0;
+
   // A warning, once however often it comes up
   private warn(warning: string) {
-    if (!this.warnings.includes(warning)) this.warnings.push(warning);
+    if (this.warned.has(warning)) return;
+    this.warned.add(warning);
+    this.warnings.push(warning);
   }
 
   // call("name", args...): the module of that name, so a table can say
@@ -2820,7 +2831,7 @@ export class Evaluator {
       corner_relief: (c) => {
         const r = this.num(this.arg(c.args, 'r', 0, 0.5), 'corner_relief', 'r');
         if (!(r > 0)) throw new Error('corner_relief() needs r above 0');
-        const turn = this.num(this.arg(c.args, 'angle', 1, 60), 'corner_relief', 'angle');
+        const turn = this.num(this.arg(c.args, 'angle', 1, 75), 'corner_relief', 'angle');
         return mapLayers(c.children(), (l) => {
           const all = union(l.regions);
           return { regions: difference(all, cornerReliefs(all, r, turn)), lines: l.lines };
@@ -3523,7 +3534,15 @@ export class Evaluator {
       warn: (c) => {
         const text = this.echoText(c.args);
         this.charge(Math.ceil(text.length / CHARS_PER_ITEM), c.args.at);
-        this.warn(`${text} (${where(c.args.at, false)})`);
+        const warning = `${text} (${where(c.args.at, false)})`;
+        // A program's own warnings stop at MAX_OWN_WARNINGS, with a word
+        // that there were more
+        if (!this.warned.has(warning)) {
+          if (this.ownWarnings < MAX_OWN_WARNINGS) this.warn(warning);
+          else if (this.ownWarnings === MAX_OWN_WARNINGS)
+            this.warn(`warn() gave more than ${MAX_OWN_WARNINGS} warnings; the rest are left out.`);
+          this.ownWarnings++;
+        }
         return c.children();
       },
       finger_rect: (c) => {
@@ -3567,7 +3586,13 @@ export class Evaluator {
         );
         if (cut <= 0) throw new Error('spacing, bridge and cut must be positive');
         const per =
-          pattern === 'loop' ? 50 : pattern === 'wave' ? 12 : pattern === 'straight' ? 2 : 6;
+          pattern === 'loop'
+            ? 50
+            : pattern === 'wave'
+              ? 16 * hingeWaves(spacing, bridge, cut) + 2
+              : pattern === 'straight'
+                ? 2
+                : 6;
         this.spend(
           (Math.abs(w) / hingePitch(spacing, pattern as HingePattern) + 1) *
             (Math.abs(h) / (cut + bridge) + 2) *

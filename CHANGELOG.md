@@ -64,6 +64,8 @@ New:
   corner of a part, the corners of its slots and finger joints included,
   so square tabs seat and acrylic does not crack from a sharp corner.
   `$relief` sets it for every part, and `corner_relief(r)` does it to any shape.
+  Corners that turn by 75 degrees or more get one: square corners, not
+  those of a hexagon.
 - `warn(...)` adds a warning of your own to the ones the renderer gives,
   so a library can say that a size is unwise without stopping.
 - A placed part that touches nothing warns: no other part, no hardware
@@ -101,6 +103,8 @@ Fixes:
 
 - `halved_pair()` given only its profile, with no art, no longer warns
   that it uses `children(1)` but was given one child.
+- A layer with very many cuts, as a living hinge with a tiny spacing, no
+  longer stops the SVG export with "Maximum call stack size exceeded".
 - Two paint layers that overlap on a part's face no longer show as a
   dark, flickering patch in 3D views and the print layout: the layer the
   part uses later covers the earlier one, as paint would.

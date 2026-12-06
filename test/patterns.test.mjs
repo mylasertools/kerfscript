@@ -86,3 +86,22 @@ test('pattern(whole = true) leaves out the copies the edge would clip', () => {
   assert.equal(count(true), 9);
   assert.ok(count(false) > 9);
 });
+
+test('voronoi() cells tile the box with no corner twice, quickly for many points', () => {
+  const r = render(
+    'echo(voronoi([for (x = [0:4], y = [0:4]) [x * 10 + 5, y * 10 + 5]], [0, 0, 50, 50]));',
+  );
+  const cells = JSON.parse(r.echoes[0]);
+  // A square grid: four corners to a cell, none repeated
+  assert.ok(cells.every((c) => c.length === 4));
+  const area = (c) =>
+    c.reduce((s, [x, y], i) => s + x * c[(i + 1) % c.length][1] - c[(i + 1) % c.length][0] * y, 0) /
+    2;
+  const many = JSON.parse(
+    render(
+      'echo(voronoi([for (i = [0:2999]) [rands(0, 1000, 1, i)[0], rands(0, 600, 1, i + 9999)[0]]], [0, 0, 1000, 600]));',
+    ).echoes[0],
+  );
+  assert.equal(many.length, 3000);
+  assert.ok(Math.abs(many.reduce((s, c) => s + area(c), 0) - 600000) < 1e-3);
+});

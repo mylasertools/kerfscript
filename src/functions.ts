@@ -441,15 +441,36 @@ export const FUNCTIONS: Record<string, Builtin> = {
     return rows[rows.length - 1][1];
   }),
   // The Voronoi cell of each point: the box cut down by the line half way
-  // to every other point, nearest first, stopping once no farther point
-  // can reach the cell
+  // to every other point, the points found ring by ring of a grid out from
+  // it, stopping once no farther point can reach the cell
   voronoi: def('points, box', (a, c) => {
     const p = pts(a[0], 'voronoi', c);
     const b = list(a[1], 'voronoi', c).map((v) => num(v, 'voronoi'));
     if (b.length !== 4 || !(b[2] > b[0] && b[3] > b[1]))
       throw new Error('voronoi(): box must be [x0, y0, x1, y1]');
     if (p.length > 5000) throw new Error('voronoi(): no more than 5000 points');
-    c.step(p.length * Math.min(p.length, 64) * 4);
+    c.step(p.length * 4);
+    if (!p.length) return [];
+    // A grid over the points and the box, about one point to a cell
+    let [gx0, gy0, gx1, gy1] = b;
+    for (const [x, y] of p) {
+      gx0 = Math.min(gx0, x);
+      gy0 = Math.min(gy0, y);
+      gx1 = Math.max(gx1, x);
+      gy1 = Math.max(gy1, y);
+    }
+    const size = Math.max(Math.sqrt(((gx1 - gx0) * (gy1 - gy0)) / p.length), 1e-9);
+    const nx = Math.max(1, Math.ceil((gx1 - gx0) / size));
+    const ny = Math.max(1, Math.ceil((gy1 - gy0) / size));
+    const at = (v: number, v0: number, n: number) =>
+      Math.min(n - 1, Math.max(0, Math.floor((v - v0) / size)));
+    const cells = new Map<number, number[]>();
+    p.forEach(([x, y], j) => {
+      const k = at(x, gx0, nx) * ny + at(y, gy0, ny);
+      const list = cells.get(k);
+      if (list) list.push(j);
+      else cells.set(k, [j]);
+    });
     return p.map(([px, py], i) => {
       let cell: [number, number][] = [
         [b[0], b[1]],
@@ -457,19 +478,11 @@ export const FUNCTIONS: Record<string, Builtin> = {
         [b[2], b[3]],
         [b[0], b[3]],
       ];
-      const others = p
-        .map(([x, y], j) => ({ j, x, y, d: (x - px) ** 2 + (y - py) ** 2 }))
-        .filter((o) => o.j !== i && o.d > 1e-18)
-        .sort((u, v) => u.d - v.d);
-      for (const o of others) {
-        // No point of the cell is farther than `reach`; a point more than
-        // twice that away cuts nothing off
-        const reach = Math.max(...cell.map(([x, y]) => (x - px) ** 2 + (y - py) ** 2));
-        if (o.d > 4 * reach) break;
-        // Keep the side of the line nearer p
-        const nx = o.x - px,
-          ny = o.y - py,
-          k = (nx * (o.x + px) + ny * (o.y + py)) / 2;
+      // Keeps the side of the line half way to (ox, oy) nearer p
+      const cut = (ox: number, oy: number) => {
+        const nx = ox - px,
+          ny = oy - py,
+          k = (nx * (ox + px) + ny * (oy + py)) / 2;
         const side = ([x, y]: [number, number]) => nx * x + ny * y - k;
         const next: [number, number][] = [];
         for (let q = 0; q < cell.length; q++) {
@@ -478,13 +491,39 @@ export const FUNCTIONS: Record<string, Builtin> = {
           const su = side(u),
             sv = side(v);
           if (su <= 0) next.push(u);
-          if (su < 0 !== sv < 0 && su !== sv) {
+          // Only a true crossing: a corner on the line is kept once, above
+          if ((su < 0 && sv > 0) || (su > 0 && sv < 0)) {
             const f = su / (su - sv);
             next.push([u[0] + f * (v[0] - u[0]), u[1] + f * (v[1] - u[1])]);
           }
         }
         cell = next;
-        if (cell.length < 3) break;
+      };
+      const ci = at(px, gx0, nx),
+        cj = at(py, gy0, ny);
+      const most = Math.max(ci, nx - 1 - ci, cj, ny - 1 - cj);
+      for (let ring = 0; ring <= most && cell.length >= 3; ring++) {
+        // Every point in this ring and beyond is at least this far from p
+        const near = Math.max(0, ring - 1) * size;
+        const reach = Math.max(...cell.map(([x, y]) => (x - px) ** 2 + (y - py) ** 2));
+        if (near * near > 4 * reach) break;
+        let work = 0;
+        for (let di = -ring; di <= ring; di++)
+          for (let dj = -ring; dj <= ring; dj++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== ring) continue;
+            const ii = ci + di,
+              jj = cj + dj;
+            if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+            work++;
+            for (const j of cells.get(ii * ny + jj) ?? []) {
+              const [ox, oy] = p[j];
+              if (j === i || (ox - px) ** 2 + (oy - py) ** 2 <= 1e-18) continue;
+              work += cell.length;
+              cut(ox, oy);
+              if (cell.length < 3) break;
+            }
+          }
+        c.step(work);
       }
       return cell.length < 3 ? [] : cell.map(([x, y]) => [x, y]);
     });

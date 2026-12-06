@@ -489,7 +489,11 @@ export const SIGNATURES: Signature[] = [
     kind: 'module',
     params: [
       p('r', 'The radius of each relief', '0.5'),
-      p('angle', 'Only corners that turn by this many degrees or more', '60'),
+      p(
+        'angle',
+        'Only corners that turn by this many degrees or more: 75 takes square corners, not those of a hexagon',
+        '75',
+      ),
     ],
     children: true,
     section: 'Combining',

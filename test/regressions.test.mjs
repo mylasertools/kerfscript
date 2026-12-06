@@ -1245,3 +1245,23 @@ test("a file's own module or function wins over a library's of the same name, wh
     assert.deepEqual(r.echoes, ['mine', 'lib', '20', '3']);
   }
 });
+
+test('a shallow box with no lid sitting between its walls renders, as in 0.13', () => {
+  for (const lid of ['false', 'true', '"none"', '"fixed"', '"lift"']) {
+    const r = render(`use <kerf/box>\n$thickness = 3;\nbox([100, 80, 8], lid = ${lid});`);
+    assert.ok(r.parts.length >= 5, lid);
+  }
+  assert.deepEqual(render('use <kerf/box>\n$thickness = 3;\nbox([100, 80, 6]);').warnings, []);
+  // A lid between the walls still needs room under it
+  assert.throws(
+    () => render('use <kerf/box>\n$thickness = 3;\nbox([100, 80, 8], lid = "slide");'),
+    /too low for this lid/,
+  );
+});
+
+test('a layer of very many cuts writes its SVG without running out of stack', () => {
+  const r = render(
+    'part("a") { square([1000, 1000]); living_hinge([1000, 1000], spacing = 0.02); }',
+  );
+  assert.ok(r.sheets[0].svg.length > 1e6);
+});

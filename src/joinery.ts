@@ -96,6 +96,11 @@ export function hingeCut(h: number, bridge: number, t: number): number {
 // "straight" cuts lines; "wave" and "chevron" bend every line the same way,
 // so the strips keep their width; "lattice" opens each cut into a diamond
 // and "loop" into two rounded loops that meet in its middle.
+// How many waves a "wave" hinge's line makes over one cut and bridge
+export function hingeWaves(spacing: number, bridge: number, cut: number): number {
+  return Math.max(1, Math.round((cut + bridge) / (8 * spacing)));
+}
+
 export function livingHinge(
   w: number,
   h: number,
@@ -120,7 +125,7 @@ export function livingHinge(
   if (cols < 0) return lines;
   const x0 = (w - cols * step) / 2;
   // Where a line is at height y, for the patterns that bend their lines
-  const waves = Math.max(1, Math.round(pitch / (8 * spacing)));
+  const waves = hingeWaves(spacing, bridge, cut);
   const mid = bridge + cut / 2;
   const shift = (y: number): number => {
     if (pattern === 'wave') return sway * Math.sin((2 * Math.PI * waves * (y - bridge)) / pitch);
