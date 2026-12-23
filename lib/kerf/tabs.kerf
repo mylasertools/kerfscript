@@ -40,3 +40,92 @@ module tab_rect(size, edges = true, count = undef, width = undef) {
   if (e[2]) translate([w, h]) rotate(180) tabs(w, count, width);
   if (e[3]) translate([0, h]) rotate(270) tabs(h, count, width);
 }
+
+// Default width of a tusk tenon along an edge `length` long: wide enough
+// to keep solid cheeks on both sides of the wedge mortise.
+function tusk_tab_width(length, count = undef, width = undef) =
+  let (
+    t = $thickness,
+    at = tab_positions(length, count),
+    min_w = 3 * t + 2
+  )
+  is_undef(width) ? max(min_w, min(length / (2 * len(at)), 24)) : width;
+
+// Long through-tenons along x from 0 to `length`, hanging below y = 0,
+// each with a rectangular mortise past the mating panel for a tapered
+// wooden wedge (`tusk_wedge()`). Holds knock-down joints tight without glue.
+module tusk_tabs(length, count = undef, width = undef, wedge_width = undef, clearance = 0.1) {
+  t = $thickness;
+  at = tab_positions(length, count);
+  w = tusk_tab_width(length, count, width);
+  ww = is_undef(wedge_width) ? max(2 * t, 6) : wedge_width;
+  slot_w = t + clearance;
+  assert(w >= slot_w + 3, str("tusk_tabs(): width (", w, " mm) must be at least ", slot_w + 3, " mm"));
+  assert(ww >= 3, "tusk_tabs(): wedge_width must be at least 3 mm");
+  depth = t + ww + max(t, 3);
+  for (x = at) difference() {
+    translate([x - w / 2, -depth]) rect([w, depth + 0.01]);
+    translate([x, -t - ww / 2]) rect([slot_w, ww + clearance], center = true);
+  }
+}
+
+// The slots in the mating panel that `tusk_tabs()` with the same length,
+// count and width pass through, centred on y = 0.
+module tusk_slots(length, count = undef, width = undef, clearance = 0.1) {
+  at = tab_positions(length, count);
+  w = tusk_tab_width(length, count, width);
+  for (x = at) translate([x, 0]) rect([w + clearance, $thickness + clearance], center = true);
+}
+
+// A tapered wooden locking wedge for `tusk_tabs()` or wedged pins, lying
+// along +x from 0 to `length` with a flat top bearing edge at y = 0.
+// Nominal height at the midpoint is `width`, tapering by `taper` from
+// butt to tip.
+module tusk_wedge(width = undef, length = undef, taper = 1.2) {
+  t = $thickness;
+  w = is_undef(width) ? max(2 * t, 6) : width;
+  L = is_undef(length) ? max(4 * w, 24) : length;
+  assert(w > taper + 1.5, "tusk_wedge(): width is too narrow for its taper");
+  assert(L >= 2 * w, "tusk_wedge(): length must be at least twice the width");
+  hi = w + taper / 2;
+  lo = w - taper / 2;
+  polygon([[0, -hi], [L, -lo], [L, 0], [0, 0]]);
+}
+
+// Split cantilever snap-fit tabs along x from 0 to `length`, hanging
+// below y = 0. Each tab has two spring prongs with outward barbs that
+// click past the far face of a `$thickness` panel without glue. Best in
+// plywood, MDF or PETG; brittle in cast acrylic.
+module snap_tabs(length, count = undef, width = undef, barb = 0.7, gap = 1.4) {
+  t = $thickness;
+  at = tab_positions(length, count);
+  w = is_undef(width) ? max(2 * max(2, t * 0.75) + gap, min(length / (2 * len(at)), 16)) : width;
+  prong = (w - gap) / 2;
+  assert(prong >= 1.6, str("snap_tabs(): each prong (", prong, " mm) must be at least 1.6 mm wide"));
+  assert(barb > 0 && barb <= prong / 2, "snap_tabs(): barb must be positive and no more than half a prong");
+  lead = max(2.2, barb * 3);
+  h = t + lead;
+  for (x = at, s = [-1, 1]) {
+    inner = x + s * (gap / 2);
+    outer = x + s * (w / 2);
+    tip = outer + s * barb;
+    polygon([
+      [inner, 0.01],
+      [outer, 0.01],
+      [outer, -t],
+      [tip, -t - 0.15],
+      [tip, -t - 0.8],
+      [outer - s * 0.2, -h],
+      [inner, -h],
+    ]);
+  }
+}
+
+// The slots in the mating panel that `snap_tabs()` with the same length,
+// count and width click into, centred on y = 0.
+module snap_slots(length, count = undef, width = undef, gap = 1.4, clearance = 0.15) {
+  t = $thickness;
+  at = tab_positions(length, count);
+  w = is_undef(width) ? max(2 * max(2, t * 0.75) + gap, min(length / (2 * len(at)), 16)) : width;
+  for (x = at) translate([x, 0]) rect([w + clearance, t + clearance], center = true);
+}

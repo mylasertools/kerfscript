@@ -70,7 +70,7 @@ you can open in the playground.
 
 Finger-jointed boxes. Example: [box.kerf](../examples/box.kerf).
 
-### `box(size, lid = false, finger, name = "", bottom = "flush", raise = 5, skirt = "plain", handles = false, lid_height, clearance = 0.15)`
+### `box(size, lid = false, finger, name = "", bottom = "flush", raise = 5, skirt = "plain", handles = false, lid_height, clearance = 0.15, glue = true)`
 
 The panels of a box as parts `bottom`, `front`, `back`, `left` and `right`,
 with the parts of its lid, placed for the assembled view. Shapes given to
@@ -96,6 +96,7 @@ place(at = [0, 0, 40]) box([120, 80, 60], name = "crate")
 | `handles`    | `false`                  | `true` cuts a hand slot in both sides, or give its `[width, height]` |
 | `lid_height` | a third of the height    | How deep a `"telescope"` lid is                                      |
 | `clearance`  | `0.15`                   | The room a lid that moves has on each side                           |
+| `glue`       | `true`                   | Set `false` so `"lift"` and `"slide"` lids use tabbed cleats and rails without glue |
 
 **Bottoms.** A `"flush"` bottom is finger-jointed under the walls. An
 `"inset"` bottom sits `raise` up inside them, with tabs through slots in
@@ -218,6 +219,40 @@ is `true` or `false` for all four, or `[bottom, right, top, left]`.
 
 The centres of the tabs along an edge, for placing anything else that
 lines up with them.
+
+### `tusk_tabs(length, count, width, wedge_width, clearance = 0.1)`
+
+Long through-tenons along x from 0 to `length`, hanging below y = 0,
+each with a rectangular mortise past the mating panel for a tapered
+wooden wedge (`tusk_wedge()`). Holds knock-down shelves, stands and
+frames tight without glue.
+
+### `tusk_slots(length, count, width, clearance = 0.1)`
+
+The slots in the mating panel that `tusk_tabs()` with the same `length`,
+`count` and `width` pass through, centred on y = 0.
+
+### `tusk_wedge(width, length, taper = 1.2)`
+
+A tapered wooden locking wedge for `tusk_tabs()` or wedged pins, lying
+along +x. Cut from the same sheet as the panels.
+
+### `tusk_tab_width(length, count, width)`
+
+The tenon width `tusk_tabs()` and `tusk_slots()` use for an edge of
+`length`.
+
+### `snap_tabs(length, count, width, barb = 0.7, gap = 1.4)`
+
+Split cantilever snap-fit tabs along x from 0 to `length`, hanging below
+y = 0. Each tab has two spring prongs with outward barbs that click past
+the far face of a `$thickness` panel without glue. Works well in plywood,
+MDF and PETG; brittle in cast acrylic.
+
+### `snap_slots(length, count, width, gap = 1.4, clearance = 0.15)`
+
+The slots in the mating panel that `snap_tabs()` click into, centred on
+y = 0.
 
 ## Stands
 
@@ -547,6 +582,13 @@ Two that overlap but turn differently meet halfway through the overlap.
 
 Joins bends that touch into one, whatever their radius: the stretches
 `flex_strip()` cuts its hinges over.
+
+### `flex_tube(d, length, name = "tube", rim, tabs = true, tab_count = 6, seam = 0.3, spacing = 1.5, bridge = 3, pattern = "straight", at = [0, 0, 0], rotate = [0, 0, 0])`
+
+A closed living-hinge cylinder of outside diameter `d` and `length`
+between two circular end flanges (`name bottom`, `name top` and
+`name drum`). When `tabs` is true, the drum carries evenly spaced tabs
+that slot into both flanges.
 
 ## Dividers
 
@@ -1029,6 +1071,17 @@ wider than the nose where it goes.
 
 The key, drawn standing on y = 0, and the lock's inner sizes.
 
+### `latch_hook(length = 28, width = 10, pin_width, fit = "turn")`
+
+A swinging wooden latch hook that pivots on a laser-cut wooden pin at
+`[0, 0]` and hooks over a catch pin at `[length, 0]`, replacing magnetic
+clasps and metal hooks on boxes, cabinets and cases.
+
+### `slide_bolt(throw = 10, width = 10, length, tab = 8)`
+
+A flat sliding wooden bolt lying along +x with a thumb tab, for latching
+a lid or door without metal hardware.
+
 ## Rings
 
 `use <kerf/rings>`
@@ -1084,6 +1137,49 @@ floor on the front, x positions (3 mm wide) or `[x, width]` pairs, and
 `side_feet` the side's (the same unless given); give the floor `slots`
 naming both parts. The strips beside both slots must keep `$min_width`,
 and a foot may not run into the front's slot: either stops with where.
+
+### `fit_clearance(fit = "locate")`
+
+Clearance in millimetres for a joint's purpose: `"press"` (`0`),
+`"locate"` (`0.15`), `"turn"` (`0.35`), or a number passed directly.
+Keeps running and alignment bores independent of tab clearance.
+
+### `wood_pin_bore(width, fit = "turn")`
+
+Diameter of a round hole that takes a flat laser-cut wooden pin of
+`width` by `$thickness`, sized as `norm([width, $thickness])` plus
+`fit_clearance(fit)`. Use this so a flat wooden pin turns or locates in
+a circular bore without a bought dowel or metal axle.
+
+### `peg_hole(width, fit = "press", shape = "rect")`
+
+A hole centred on the origin for a laser-cut wooden pin or post:
+`"rect"` for a flat pin, `"round"` for a flat pin turning in a circular
+bore, or `"cross"` for a cruciform post.
+
+### `wood_pin(length, width, head, retain = "clip", clearance = 0.15)`
+
+A flat laser-cut wooden pin lying along +x with a stop head behind x = 0
+and `length` of working shaft. `retain` sets how the far end is held:
+`"clip"` cuts a neck groove for `keeper_clip()`, `"wedge"` adds a
+mortise for a tapered wooden wedge, and `"none"` leaves a chamfered tip.
+
+### `keeper_clip(width, outer, clearance = 0.15)`
+
+A laser-cut wooden C-clip centred on the origin that snaps onto the neck
+groove of `wood_pin(..., retain = "clip")` to retain an axle or pivot
+without glue or metal washers.
+
+### `cruciform_post(name, height, diameter, at = [0, 0, 0], feet = [], clearance = 0.1)`
+
+A rigid cross-section wooden post built from two halved plates
+(`halved_pair()`), sized to fit inside a round bore of `diameter`.
+Replaces thick bought round dowels for ring stackers, towers and spools.
+
+### `slot_connector(n = 4, r = 15, depth, clearance = 0.1)`
+
+A round slotted connector disc of radius `r` with `n` evenly spaced
+radial slots one thickness wide and `depth` deep.
 
 ## Fit and align
 
@@ -1186,12 +1282,14 @@ centred on the origin, `shape_centre(points)` centres them, and
 
 `use <kerf/layout>`
 
-### `around(n, r, start = 0, sweep = 360)`
+### `around(n, r, start = 0, sweep = 360, tilt = 0)`
 
 Its children `n` times round a circle about the z axis, each copy `r`
 from the middle and turned to face out: the walls of a tower, the posts
-of a bandstand, the seats of an arena. Draw one copy as it stands at the
-front, facing -y, centred on x = 0 with its outer face at y = 0.
+of a bandstand, the seats of an arena. Pass `tilt` (degrees) to lean
+each panel outward (positive) or inward (negative) for tapered vases,
+planters and lampshades. Draw one copy as it stands at the front, facing
+-y, centred on x = 0 with its outer face at y = 0.
 
 Every copy of a part inside needs a name of its own: `$around` is the
 copy's number, from 0, and `$around_angle` its angle. `start` is the
@@ -1223,6 +1321,13 @@ How wide each of `n` flat panels is for their faces `r` from the middle
 to meet edge to edge. Give it the radius of the inner faces, the outer
 radius less a thickness, and the panels touch along their inner edges
 without running into each other.
+
+### `around_frustum(n, r_bottom, r_top, h)`
+
+Returns `[bottom_width, top_width, slant_height, tilt_angle]` for `n`
+tapered panels meeting edge to edge round a frustum of bottom radius
+`r_bottom`, top radius `r_top` and vertical height `h`. Pass
+`tilt_angle` to `around(..., tilt = tilt_angle)`.
 
 ## Scales
 
@@ -1501,7 +1606,7 @@ Its children's area with a pattern of openings cut out of it.
 
 | Parameter | Default                | Meaning                                                                              |
 | --------- | ---------------------- | ------------------------------------------------------------------------------------ |
-| `pattern` | `"hex"`                | `"hex"`, `"circles"`, `"squares"`, `"diamonds"`, `"brick"`, `"slots"` or `"voronoi"` |
+| `pattern` | `"hex"`                | `"hex"`, `"circles"`, `"squares"`, `"diamonds"`, `"brick"`, `"slots"`, `"scales"`, `"herringbone"` or `"voronoi"` |
 | `cell`    | `10`                   | The size of one repeat: the distance from an opening to the next                     |
 | `web`     | `2`                    | The material left between openings                                                   |
 | `border`  | `max(web, $thickness)` | How wide the area stays solid round its edge and round its own holes                 |

@@ -5,7 +5,7 @@
 // scored or engraved, for brick, tile and plank textures.
 
 // The names pattern_fill() and pattern_cells() take
-function pattern_names() = ["hex", "circles", "squares", "diamonds", "brick", "slots", "voronoi"];
+function pattern_names() = ["hex", "circles", "squares", "diamonds", "brick", "slots", "scales", "herringbone", "voronoi"];
 
 // The children's area with a pattern of openings cut out of it: `cell` is
 // the size of one repeat and `web` the material left between openings. A
@@ -55,7 +55,8 @@ module pattern_cells(pattern = "hex", cell = 10, web = 2, border = undef, round 
   } else {
     // [x spacing, y spacing], stagger of every other row
     grid = pattern == "squares" ? [cell, cell, 0]
-      : pattern == "diamonds" || pattern == "brick" ? [cell, cell / 2, 0.5]
+      : pattern == "diamonds" || pattern == "brick" || pattern == "scales" ? [cell, cell / 2, 0.5]
+      : pattern == "herringbone" ? [cell, cell, 0]
       : pattern == "slots" ? [cell / 2, cell, 0.5]
       : [cell, cell * sin(60), 0.5];
     // An opening at the middle of the area's box, so the pattern sits
@@ -87,4 +88,19 @@ module pattern_cell(pattern = "hex", cell = 10, web = 2, round = 0) {
   else if (pattern == "squares") rect([hole, hole], center = true);
   else if (pattern == "diamonds") rotate(45) rect([(cell / 2 - web) * sqrt(2), (cell / 2 - web) * sqrt(2)], center = true);
   else if (pattern == "brick") rect([hole, cell / 2 - web], center = true);
+  else if (pattern == "scales") {
+    // Scalloped roof-shingle / fish-scale opening
+    w = max(0.5, hole);
+    h = max(0.5, cell / 2 - web);
+    intersection() {
+      translate([0, -h / 2]) circle(d = w);
+      translate([-w / 2, -h / 2]) rect([w, h]);
+    }
+  } else if (pattern == "herringbone") {
+    // Chevron pair of angled bars inside one square cell
+    bar = max(0.5, (cell / 2 - web) * 0.7);
+    len_ = max(bar, cell * 0.52);
+    for (s = [-1, 1])
+      translate([s * cell / 4, 0]) rotate(s * 45) rect([len_, bar], center = true);
+  }
 }
