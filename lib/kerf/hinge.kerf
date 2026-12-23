@@ -362,3 +362,45 @@ module wall(outline, depth, name = "wall", join = undef, max_length = 400, rim =
       flex_strip(pieces[k], depth, name = names[k], tabs = tabs, straight = straight, r = r, spacing = spacing, bridge = bridge, narrow = narrow, pattern = pattern);
   }
 }
+
+// A closed living-hinge cylinder of outside diameter `d` and `length`
+// between two circular end flanges, standing on z = 0 at `at`. The
+// drum wraps 360 degrees with a small `seam` gap, and when `tabs` is
+// true its ends carry evenly spaced tabs on short solid lands between
+// the hinge segments that slot into both flanges.
+module flex_tube(d, length, name = "tube", rim = undef, tabs = true, tab_count = 6, seam = 0.3, spacing = 1.5, bridge = 3, pattern = "straight", at = [0, 0, 0], rotate = [0, 0, 0]) {
+  t = $thickness;
+  r = d / 2;
+  assert(r > 2 * t, "flex_tube(): diameter must be more than four thicknesses");
+  assert(length > 2 * t, "flex_tube(): length must be more than two thicknesses");
+  n = max(3, tab_count);
+  grow = is_undef(rim) ? t / 2 + 3 : rim;
+  mid_r = r - t / 2;
+  // Each segment is a short flat land (for a tab) plus a curved hinge arc
+  tw = min(10, 2 * PI * mid_r / (4 * n));
+  land = tabs ? tw + 2 : 0;
+  // Straight chord on each land plus arc of radius arc_r summing to 360 deg
+  arc_r = max(2 * t, mid_r - (tabs ? land / (2 * PI / n) : 0));
+  hinge_check("flex_tube()", max(0.5, arc_r - t / 2), length, spacing, bridge, pattern);
+  arc_len = 2 * PI * arc_r / n;
+  seg = land + arc_len;
+  L = n * seg - seam;
+  bends = [for (i = [0:n - 1])
+    let (s0 = i * seg + land, s1 = min(L, (i + 1) * seg))
+      if (s1 > s0 + 0.5) [s0, s1, -360 * (s1 - s0) / (n * arc_len)]
+  ];
+  place(at = at, rotate = rotate) {
+    part(str(name, " drum"), at = [-land / 2, -r + t, t], rotate = orient([1, 0, 0], [0, -1, 0]), bend = bends) {
+      rect([L, length]);
+      if (tabs) for (i = [0:n - 1]) let (cx = i * seg + land / 2) {
+        translate([cx - tw / 2, -t]) rect([tw, t + 0.01]);
+        translate([cx - tw / 2, length - 0.01]) rect([tw, t + 0.01]);
+      }
+      for (b = bends)
+        translate([b[0], 0]) living_hinge([b[1] - b[0], length], spacing = spacing, bridge = bridge, pattern = pattern);
+    }
+    for (end = [0, 1])
+      part(str(name, end == 0 ? " bottom" : " top"), at = [0, 0, end == 0 ? 0 : length + t], slots = tabs ? [str(name, " drum")] : [])
+        circle(r = r + grow);
+  }
+}

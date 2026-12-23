@@ -110,3 +110,40 @@ module lock_key(t = $thickness, ws = 5) {
     translate([0, 3 * t + 13]) circle(r = 3);
   }
 }
+
+// A swinging wooden latch hook that pivots on a laser-cut wooden pin at
+// [0, 0] and hooks over a catch pin at [length, 0]. Replaces magnetic
+// clasps and brass hooks on boxes, cabinets and cases.
+module latch_hook(length = 28, width = 10, pin_width = undef, fit = "turn") {
+  t = $thickness;
+  pw = is_undef(pin_width) ? max(t, 4) : pin_width;
+  bore = norm([pw, t]) + (is_num(fit) ? fit : fit == "press" ? 0 : fit == "locate" ? 0.15 : 0.35);
+  r = max(width / 2, bore / 2 + 2.5);
+  assert(length > 2 * r + bore, "latch_hook(): length is too short for the pivot and catch");
+  difference() {
+    union() {
+      hull() {
+        circle(r = r);
+        translate([length, 0]) circle(r = r);
+      }
+      translate([length, -r]) rect([r, r]);
+    }
+    circle(d = bore);
+    // Open hook throat on the underside at [length, 0]
+    translate([length, 0]) circle(d = bore + 0.2);
+    translate([length - (bore + 0.2) / 2, -r - 1]) rect([bore + 0.2, r + 1]);
+  }
+}
+
+// A flat sliding wooden bolt lying along +x from 0 to `length`, with a
+// thumb tab rising `tab` mm above it and a stop shoulder. Slides in a
+// slot or guide strap to latch a lid or door without metal hardware.
+module slide_bolt(throw = 10, width = 10, length = undef, tab = 8) {
+  L = is_undef(length) ? max(3 * throw, 32) : length;
+  assert(throw > 0 && L > throw + 8, "slide_bolt(): length must exceed throw by more than 8 mm");
+  assert(width >= 5, "slide_bolt(): width must be at least 5 mm");
+  union() {
+    rect([L, width], r = min(1.5, width / 4));
+    translate([4, width - 0.01]) rect([max(8, L * 0.28), tab + 0.01], r = 2);
+  }
+}

@@ -829,3 +829,125 @@ part("landing", at = [0, 150, 105]) rect([60, 40]);`);
   assert.equal(holes(piece(r, 'Stairs stringer').cut).length, 6);
   assert.throws(() => render('use <kerf/stairs>\nstairs(0);'), /steps must be 1 or more/);
 });
+
+// 0.15 no-glue connectors, wooden pins, glue-free boxes, layout tilt, patterns and flex_tube
+
+test('tusk_tabs(), tusk_slots() and tusk_wedge() fit together without collisions', () => {
+  const r = render(`use <kerf/tabs>
+$thickness = 3;
+part("base", at = [0, 0, 0]) difference() {
+  rect([120, 40]);
+  translate([0, 20]) tusk_slots(120, count = 2);
+}
+part("upright", at = [0, 21.5, 3], rotate = [90, 0, 0]) {
+  rect([120, 60]);
+  tusk_tabs(120, count = 2);
+}
+part("wedge", qty = 2, at = [[28.5, 6.5, -0.05], [88.5, 6.5, -0.05]], rotate = [90, 0, 90]) tusk_wedge();`);
+  assert.deepEqual(collisions(r), []);
+  assert.deepEqual(r.warnings, []);
+  assert.equal(holes(piece(r, 'base').cut).length, 2);
+  assert.equal(holes(piece(r, 'upright').cut).length, 2);
+  assert.equal(r.parts.find((p) => p.name === 'wedge').pieces, 1);
+});
+
+test('snap_tabs() and snap_slots() form one piece and fit without warnings', () => {
+  const r = render(`use <kerf/tabs>
+$thickness = 3;
+part("wall", at = [0, 0, 0]) difference() {
+  rect([100, 30]);
+  translate([0, 15]) snap_slots(100, count = 2);
+}
+part("panel", at = [0, 16.5, 3], rotate = [90, 0, 0]) {
+  rect([100, 40]);
+  snap_tabs(100, count = 2);
+}`);
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.parts.find((p) => p.name === 'panel').pieces, 1);
+  assert.equal(holes(piece(r, 'wall').cut).length, 2);
+});
+
+test('wood_pin(), keeper_clip(), peg_hole(), cruciform_post() and slot_connector()', () => {
+  const r = render(`use <kerf/joints>
+$thickness = 3;
+echo(fit_clearance("press"), fit_clearance("locate"), fit_clearance("turn"), round(wood_pin_bore(4, "turn") * 100) / 100);
+part("plate") difference() {
+  rect([80, 40]);
+  translate([20, 20]) peg_hole(4, "press", "rect");
+  translate([40, 20]) peg_hole(4, "turn", "round");
+  translate([60, 20]) peg_hole(12, "locate", "cross");
+}
+part("clip_pin") wood_pin(18, 4, retain = "clip");
+part("wedge_pin") wood_pin(18, retain = "wedge");
+part("plain_pin") wood_pin(14, 4, retain = "none");
+part("clip") keeper_clip(4);
+part("disc") slot_connector(6, 20);`);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.echoes, ['0, 0.15, 0.35, 5.35']);
+  assert.equal(holes(piece(r, 'plate').cut).length, 3);
+  for (const name of ['clip_pin', 'wedge_pin', 'plain_pin', 'clip', 'disc']) {
+    assert.equal(r.parts.find((p) => p.name === name).pieces, 1, `${name} should be one piece`);
+  }
+  const post = render(`use <kerf/joints>
+$thickness = 3;
+part("floor", at = [-20, -20, -3], slots = ["post front", "post side"]) square(40);
+cruciform_post("post", 40, diameter = 16, feet = [[-6, 3], [6, 3]]);`);
+  assert.deepEqual(post.warnings, []);
+  assert.equal(holes(piece(post, 'floor').cut).length, 4);
+});
+
+test('latch_hook() and slide_bolt() render cleanly in one piece', () => {
+  const r = render(`use <kerf/lock>
+$thickness = 3;
+part("hook") latch_hook(28, 10, 4);
+part("bolt") slide_bolt(10, 10);`);
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.parts.find((p) => p.name === 'hook').pieces, 1);
+  assert.equal(r.parts.find((p) => p.name === 'bolt').pieces, 1);
+  assert.equal(holes(piece(r, 'hook').cut).length, 1);
+});
+
+test('box() with glue = false uses tabbed lift cleats and tabbed slide rails without collisions', () => {
+  for (const lid of ['lift', 'slide']) {
+    const r = render(`use <kerf/box>
+$thickness = 3;
+box([120, 80, 60], lid = "${lid}", glue = false);`);
+    assert.deepEqual(collisions(r), [], `glue = false lid = ${lid} collisions`);
+    assert.deepEqual(r.warnings, [], `glue = false lid = ${lid} warnings`);
+  }
+  const lift = render('use <kerf/box>\n$thickness = 3;\nbox([120, 80, 60], lid = "lift", glue = false);');
+  assert.ok(lift.parts.some((p) => p.name === 'lid cleat'));
+  assert.ok(holes(piece(lift, 'lid').cut).length >= 2);
+});
+
+test('around() supports tilt and around_frustum() computes tapered panel geometry', () => {
+  const r = render(`use <kerf/layout>
+$thickness = 3;
+f = around_frustum(6, 30, 45, 60);
+fi = around_frustum(6, 26, 41, 60);
+echo(round(f[0] * 10) / 10, round(f[1] * 10) / 10, round(f[3] * 10) / 10);
+around(6, 30, tilt = f[3])
+  part(str("slat ", $around), at = [-fi[0] / 2, $thickness, 0], rotate = [90, 0, 0])
+    polygon([[0, 0], [fi[0], 0], [(fi[0] + fi[1]) / 2, fi[2]], [(fi[0] - fi[1]) / 2, fi[2]]]);`);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.echoes, ['34.6, 52, 14']);
+});
+
+test('pattern_fill() supports scales and herringbone patterns', () => {
+  for (const pat of ['scales', 'herringbone']) {
+    const r = render(`use <kerf/patterns>
+$thickness = 3;
+part("p") pattern_fill("${pat}", cell = 14, web = 2.5) rect([100, 60]);`);
+    assert.deepEqual(r.warnings, [], pat);
+    assert.ok(holes(piece(r, 'p').cut).length > 0, `${pat} should cut openings`);
+  }
+});
+
+test('flex_tube() builds a closed living-hinge drum with slotted end flanges', () => {
+  const r = render(`use <kerf/hinge>
+$thickness = 3;
+flex_tube(60, 50, name = "spool");`);
+  assert.deepEqual(r.warnings, []);
+  assert.equal(holes(piece(r, 'spool bottom').cut).length, 6);
+  assert.equal(holes(piece(r, 'spool top').cut).length, 6);
+});

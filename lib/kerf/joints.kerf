@@ -94,3 +94,149 @@ module halved_pair(name, at = [0, 0, 0], cap = undef, feet = [], side_feet = und
     }
   }
 }
+
+// Clearance in millimetres for a joint's purpose: "press" (0, tight fit),
+// "locate" (0.15, snug alignment) or "turn" (0.35, free rotation), or a
+// number given directly. Keeps running bores independent of tab clearance.
+function fit_clearance(fit = "locate") =
+  is_num(fit) ? fit
+  : fit == "press" ? 0
+  : fit == "locate" ? 0.15
+  : fit == "turn" ? 0.35
+  : assert(false, str("fit_clearance(): fit must be \"press\", \"locate\", \"turn\" or a number, not ", fit));
+
+// Diameter of a round hole that takes a flat wooden pin of `width` by
+// `$thickness`, with clearance for `fit` ("press", "locate", "turn" or a
+// number). Use this so a laser-cut pin turns or locates without a bought dowel.
+function wood_pin_bore(width = undef, fit = "turn") =
+  let (w = is_undef(width) ? max($thickness, 4) : width)
+  assert(w > 0, "wood_pin_bore(): width must be positive")
+  norm([w, $thickness]) + fit_clearance(fit);
+
+// A hole centred on the origin for a laser-cut wooden pin or post:
+// `shape` is "rect" for a flat pin, "round" for a flat pin turning in a
+// circular bore, or "cross" for a cruciform post.
+module peg_hole(width = undef, fit = "press", shape = "rect") {
+  t = $thickness;
+  w = is_undef(width) ? max(t, 4) : width;
+  c = fit_clearance(fit);
+  assert(w > 0, "peg_hole(): width must be positive");
+  if (shape == "rect") rect([w + c, t + c], center = true);
+  else if (shape == "round") circle(d = wood_pin_bore(w, fit));
+  else if (shape == "cross") {
+    rect([w + c, t + c], center = true);
+    rect([t + c, w + c], center = true);
+  } else assert(false, str("peg_hole(): shape must be \"rect\", \"round\" or \"cross\", not ", shape));
+}
+
+// A flat laser-cut wooden pin lying along +x with its stop head behind
+// x = 0 and `length` of working shaft from 0 to `length`. `retain` adds
+// retention past `length`: "clip" cuts a neck groove for `keeper_clip()`,
+// "wedge" adds a mortise for a tapered wooden wedge, and "none" leaves a
+// plain chamfered tip. Replaces bought dowels, nails and light pivot bolts.
+module wood_pin(length, width = undef, head = undef, retain = "clip", clearance = 0.15) {
+  t = $thickness;
+  w = is_undef(width) ? (retain == "wedge" ? max(3 * t + 2, 9) : max(t, 4)) : width;
+  hd = is_undef(head) ? w + 2 * max(t, 2.5) : head;
+  ht = max(t, 3);
+  assert(length > 0, "wood_pin(): length must be positive");
+  assert(w >= 1.5, "wood_pin(): width must be at least 1.5 mm");
+  assert(hd >= w, "wood_pin(): head must be at least as wide as the shaft");
+  assert(retain == "clip" || retain == "wedge" || retain == "none",
+    str("wood_pin(): retain must be \"clip\", \"wedge\" or \"none\", not ", retain));
+  // Stop head
+  translate([-ht, -hd / 2]) rect([ht + 0.01, hd], r = min(1, ht / 3));
+  if (retain == "none") {
+    chamfer = min(1, w / 4, length / 4);
+    polygon([
+      [0, -w / 2],
+      [length - chamfer, -w / 2],
+      [length, -w / 2 + chamfer],
+      [length, w / 2 - chamfer],
+      [length - chamfer, w / 2],
+      [0, w / 2],
+    ]);
+  } else if (retain == "clip") {
+    neck = max(1.6, w * 0.55);
+    assert(w - neck >= 1.2, "wood_pin(): width is too small for a clip groove");
+    groove = t + clearance;
+    tip = max(t, 2.5);
+    chamfer = min(1, w / 4);
+    polygon([
+      [0, -w / 2],
+      [length, -w / 2],
+      [length, -neck / 2],
+      [length + groove, -neck / 2],
+      [length + groove, -w / 2],
+      [length + groove + tip - chamfer, -w / 2],
+      [length + groove + tip, -w / 2 + chamfer],
+      [length + groove + tip, w / 2 - chamfer],
+      [length + groove + tip - chamfer, w / 2],
+      [length + groove, w / 2],
+      [length + groove, neck / 2],
+      [length, neck / 2],
+      [length, w / 2],
+      [0, w / 2],
+    ]);
+  } else {
+    ww = max(t, w - 2 * max(1.6, t * 0.6));
+    slot_x = t + clearance;
+    assert(w >= ww + 3, str("wood_pin(): width (", w, " mm) is too narrow for a wedge mortise"));
+    tail = slot_x + max(t, 3);
+    difference() {
+      translate([0, -w / 2]) rect([length + tail, w]);
+      translate([length + slot_x / 2, 0]) rect([slot_x, ww + clearance], center = true);
+    }
+  }
+}
+
+// A laser-cut wooden C-clip centred on the origin that snaps onto the
+// neck groove of `wood_pin(..., retain = "clip")` to retain an axle or
+// pivot without glue or metal hardware.
+module keeper_clip(width = undef, outer = undef, clearance = 0.15) {
+  t = $thickness;
+  w = is_undef(width) ? max(t, 4) : width;
+  neck = max(1.6, w * 0.55);
+  od = is_undef(outer) ? w + 2 * max(t, 3.2) : outer;
+  assert(od >= neck + 4, "keeper_clip(): outer diameter is too small for the pin width");
+  mouth = max(1.0, neck * 0.85);
+  difference() {
+    circle(d = od);
+    circle(d = neck + clearance);
+    polygon([
+      [0, -mouth / 2],
+      [od / 2 + 1, -mouth / 2 - 0.8],
+      [od / 2 + 1, mouth / 2 + 0.8],
+      [0, mouth / 2],
+    ]);
+  }
+}
+
+// A rigid cross-section wooden post made of two halved plates (`halved_pair`),
+// standing on z = 0 at `at`, sized to fit inside a round bore of `diameter`
+// (or `width` across each plate when `diameter` is omitted). Replaces bought
+// thick round dowels for ring stackers, towers, spools and spindles.
+module cruciform_post(name, height, diameter = undef, at = [0, 0, 0], feet = [], clearance = 0.1) {
+  t = $thickness;
+  d = is_undef(diameter) ? max(3 * t, 12) : diameter;
+  assert(d > t + 3, str("cruciform_post(): diameter (", d, " mm) must be more than ", t + 3, " mm"));
+  assert(height > 4, "cruciform_post(): height must be more than 4 mm");
+  w = sqrt(d * d - t * t);
+  halved_pair(name, at = at, feet = feet, clearance = clearance)
+    translate([-w / 2, 0]) rect([w, height]);
+}
+
+// A round slotted connector disc of radius `r` with `n` radial slots one
+// thickness wide and `depth` deep, centred on the origin.
+module slot_connector(n = 4, r = 15, depth = undef, clearance = 0.1) {
+  t = $thickness;
+  d = is_undef(depth) ? r * 0.55 : depth;
+  sw = t + clearance;
+  assert(n >= 2, "slot_connector(): n must be at least 2");
+  assert(d > 0 && r - d >= max(t, 2.5), "slot_connector(): depth leaves too small a hub");
+  difference() {
+    circle(r = r);
+    for (i = [0:n - 1]) rotate(i * 360 / n)
+      translate([r - d, -sw / 2]) rect([d + 1, sw]);
+  }
+}

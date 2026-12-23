@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.15.0 (2026-12-23)
+
+New:
+
+- No-glue edge connectors in `kerf/tabs`: `tusk_tabs()`, `tusk_slots()`,
+  `tusk_wedge()` and `tusk_tab_width()` for knock-down wedged tusk tenons
+  that hold tight across sheet thickness variation; `snap_tabs()` and
+  `snap_slots()` for split cantilever snap-fit tabs.
+- Laser-cut wooden pins, axles and connectors in `kerf/joints`:
+  `fit_clearance(fit)` (`"press"`, `"locate"`, `"turn"`),
+  `wood_pin_bore(width, fit)`, `peg_hole(width, fit, shape)` (`"rect"`,
+  `"round"`, `"cross"`), `wood_pin(length, width, head, retain)` with
+  `"clip"`, `"wedge"` or `"none"` retention, `keeper_clip()` wooden
+  C-clips, `cruciform_post()` halved cross-section wooden posts, and
+  `slot_connector()` radial slotted discs. Replaces bought dowels, nails,
+  brass rods and light pivot bolts with parts cut from the same sheet.
+- No-glue, hardware-free closures in `kerf/lock`: `latch_hook()` (a
+  swinging wooden hook on a wooden pin) and `slide_bolt()`.
+- Glue-free box lids in `kerf/box`: `box(..., glue = false)` replaces
+  the glued lift-lid insert with tabbed cleats slotted into the lid, and
+  replaces glued slide-lid liners and rails with horizontal tabbed ledges
+  slotted into the side walls.
+- Tilted rings in `kerf/layout`: `around(..., tilt = angle)` leans panels
+  outward or inward around a frustum, and `around_frustum(n, r_bottom,
+  r_top, h)` returns `[bottom_width, top_width, slant_height, tilt_angle]`.
+- Closed living-hinge cylinders in `kerf/hinge`: `flex_tube(d, length)`
+  builds a 360-degree bent drum with solid tabbed lands and automatically
+  slotted circular end flanges.
+- New openwork and texture patterns in `kerf/patterns`: `"scales"`
+  (scalloped roof shingles) and `"herringbone"`.
+
 ## 0.14.0 (2026-12-05)
 
 New:
